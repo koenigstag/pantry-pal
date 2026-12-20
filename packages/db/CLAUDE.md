@@ -472,6 +472,10 @@ trigram index needs. Verified on PGlite (PostgreSQL 17 compiled to WebAssembly,
 with its `pg_trgm`), not on PostgreSQL 18: every migration from empty, the seed,
 the real taxonomy imported twice (idempotent), and the API checks of the backend
 and the frontend over it. `drizzle-kit generate` reports no changes.
+Renumbered, `0011` and `0012_recipes` were applied from empty on PostgreSQL 16
+after `0010_push`, with the seed and the taxonomy as of 2026-12-20 imported twice:
+4,422 ingredients, 4,212 of them with a Russian name; the rest were added to the
+taxonomy after `data/ingredient-names.ru.json` was written.
 
 `0012_recipes` adds `recipes`, `recipe_translations` and `recipe_favourites`,
 exactly as drizzle-kit generated them; verified on PostgreSQL 16 from empty with

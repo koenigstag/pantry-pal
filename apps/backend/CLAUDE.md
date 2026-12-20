@@ -12,6 +12,7 @@ pnpm dev          # nest start --watch
 pnpm build        # nest build (tsc builder)
 pnpm start        # node dist/main.js
 pnpm type-check   # tsc --noEmit
+pnpm test         # vitest run: src/**/*.spec.ts, no database needed
 ```
 
 Served at `http://localhost:3001/api/v1`; socket namespace `/pantry`.

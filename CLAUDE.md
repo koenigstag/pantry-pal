@@ -10,6 +10,7 @@ Run from the repo root; Turborepo fans each task out across packages.
 pnpm dev           # builds shared, then both apps in watch mode
 pnpm build         # topological build: shared → apps
 pnpm type-check    # tsc --noEmit everywhere
+pnpm test          # vitest, in the packages that have tests
 pnpm lint          # oxlint          (lint:fix to autofix)
 pnpm format        # oxfmt           (format:check to verify)
 pnpm clean         # removes dist/ and .turbo/
@@ -21,9 +22,11 @@ Scope a task to one package:
 pnpm --filter @pantry-pal/backend run build
 ```
 
-**There is no test runner wired up.** `turbo.json` defines a `test` task, but no
-package implements a `test` script, so `pnpm test` is currently a no-op. Adding
-one means adding the script to the package — the task graph already orders it.
+**Tests run on vitest, in `apps/backend` only so far**: `*.spec.ts` beside the
+code they test, excluded from the build by `tsconfig.build.json` and type-checked
+with the rest. They cover pure functions — the recipe import's parsing and the
+ingredient stems — and need no database. A package gains tests by adding a
+`test` script; `turbo.json`'s `test` task already orders it after `^build`.
 
 ## Architecture
 
