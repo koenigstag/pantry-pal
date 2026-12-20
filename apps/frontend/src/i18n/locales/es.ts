@@ -60,7 +60,7 @@ export const es = {
     label: 'Menú principal',
     storage: 'Despensa',
     shopping: 'Compras',
-    planner: 'Planificador',
+    cook: 'Cocinar',
     profile: 'Perfil',
   },
 
@@ -125,6 +125,8 @@ export const es = {
       plural(count, { one: '# coincidencia', other: '# coincidencias' }),
     noMatches: (query: string, location: string) =>
       `Nada en «${location}» coincide con «${query}».`,
+    noMatchesAnywhere: (query: string) =>
+      `Nada en ningún lugar de almacenamiento coincide con «${query}».`,
     noLocations: 'Este hogar todavía no tiene lugares de almacenamiento.',
     fallbackLocation: 'Otros',
   },
@@ -744,8 +746,8 @@ export const es = {
     turningOff: 'Desactivando…',
   },
 
-  planner: {
-    title: 'Planificador',
-    description: 'La planificación de comidas llegará pronto.',
+  cook: {
+    title: 'Cocinar',
+    description: 'Esta página llegará pronto.',
   },
 } satisfies Messages;

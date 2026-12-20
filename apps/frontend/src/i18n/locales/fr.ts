@@ -61,7 +61,7 @@ export const fr = {
     label: 'Menu principal',
     storage: 'Réserves',
     shopping: 'Courses',
-    planner: 'Planning',
+    cook: 'Cuisiner',
     profile: 'Profil',
   },
 
@@ -116,6 +116,7 @@ export const fr = {
     matchCount: (count: number) => plural(count, { one: '# résultat', other: '# résultats' }),
     noMatches: (query: string, location: string) =>
       `Rien dans ${q(location)} ne correspond à ${q(query)}.`,
+    noMatchesAnywhere: (query: string) => `Rien ne correspond à ${q(query)} dans vos emplacements.`,
     noLocations: 'Ce foyer n’a pas encore d’emplacement.',
     fallbackLocation: 'Autre',
   },
@@ -736,8 +737,8 @@ export const fr = {
     turningOff: 'Désactivation…',
   },
 
-  planner: {
-    title: 'Planning',
-    description: 'La planification des repas arrive bientôt.',
+  cook: {
+    title: 'Cuisiner',
+    description: 'Cette page arrive bientôt.',
   },
 } satisfies Messages;

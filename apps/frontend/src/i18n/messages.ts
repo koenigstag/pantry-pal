@@ -75,7 +75,7 @@ const en = {
     label: 'Main',
     storage: 'Storage',
     shopping: 'Shopping',
-    planner: 'Planner',
+    cook: 'Cook',
     profile: 'Profile',
   },
 
@@ -136,6 +136,7 @@ const en = {
     itemCount: (count: number) => plural(count, { one: '# item', other: '# items' }),
     matchCount: (count: number) => plural(count, { one: '# match', other: '# matches' }),
     noMatches: (query: string, location: string) => `Nothing in ${location} matches “${query}”.`,
+    noMatchesAnywhere: (query: string) => `Nothing in any storage space matches “${query}”.`,
     noLocations: 'This household has no storage spaces yet.',
     /** The fallback storage space: nobody can rename it, so its name is translated. */
     fallbackLocation: 'Other',
@@ -826,9 +827,9 @@ const en = {
     turningOff: 'Turning off…',
   },
 
-  planner: {
-    title: 'Planner',
-    description: 'Meal planning is coming soon.',
+  cook: {
+    title: 'Cook',
+    description: 'This page is coming soon.',
   },
 };
 

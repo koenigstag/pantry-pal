@@ -12,7 +12,10 @@ interface LocationTabsProps {
   locations: readonly PantryLocation[];
   activeLocationId: string;
   link: (locationId: string) => Partial<Path>;
-  /** Present while searching: how many matches each location holds. */
+  /**
+   * Present while searching: how many matches each location holds. The page
+   * passes only the locations holding one, and the + is left out meanwhile.
+   */
   matchCounts: ReadonlyMap<string, number> | null;
   /** Opens the locations editor, where locations are added too. */
   onEditLocations: () => void;
@@ -84,16 +87,21 @@ export function LocationTabs({
           })}
         </ul>
 
-        {/* As tall as a tab, so the row keeps its height. */}
-        <button
-          type="button"
-          aria-label={messages.storage.editLocations}
-          title={messages.storage.editLocations}
-          onClick={onEditLocations}
-          className="focus-ring flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-on-accent/40 transition-colors hover:bg-on-accent/10 md:border-line md:text-ink-muted md:hover:bg-sunken md:hover:text-ink"
-        >
-          <Plus aria-hidden="true" className="size-5" />
-        </button>
+        {/*
+          As tall as a tab, so the row keeps its height. Not while searching: the
+          row shows search results then, not the household's storage spaces.
+        */}
+        {matchCounts === null && (
+          <button
+            type="button"
+            aria-label={messages.storage.editLocations}
+            title={messages.storage.editLocations}
+            onClick={onEditLocations}
+            className="focus-ring flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-on-accent/40 transition-colors hover:bg-on-accent/10 md:border-line md:text-ink-muted md:hover:bg-sunken md:hover:text-ink"
+          >
+            <Plus aria-hidden="true" className="size-5" />
+          </button>
+        )}
       </div>
     </nav>
   );
