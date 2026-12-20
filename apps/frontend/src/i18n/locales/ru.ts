@@ -82,7 +82,7 @@ export const ru = {
     label: 'Главное меню',
     storage: 'Хранение',
     shopping: 'Покупки',
-    planner: 'Планировщик',
+    cook: 'Приготовить',
     profile: 'Профиль',
   },
 
@@ -142,6 +142,7 @@ export const ru = {
       }),
     noMatches: (query: string, location: string) =>
       `В месте хранения «${location}» нет совпадений с «${query}».`,
+    noMatchesAnywhere: (query: string) => `Ни в одном месте хранения нет совпадений с «${query}».`,
     noLocations: 'В этом домохозяйстве ещё нет мест хранения.',
     fallbackLocation: 'Другое',
   },
@@ -783,8 +784,8 @@ export const ru = {
     turningOff: 'Выключаем…',
   },
 
-  planner: {
-    title: 'Планировщик',
-    description: 'Планирование меню скоро появится.',
+  cook: {
+    title: 'Приготовить',
+    description: 'Эта страница скоро появится.',
   },
 } satisfies Messages;

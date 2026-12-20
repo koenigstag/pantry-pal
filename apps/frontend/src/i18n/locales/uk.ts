@@ -82,7 +82,7 @@ export const uk = {
     label: 'Головне меню',
     storage: 'Зберігання',
     shopping: 'Покупки',
-    planner: 'Планувальник',
+    cook: 'Приготувати',
     profile: 'Профіль',
   },
 
@@ -137,6 +137,7 @@ export const uk = {
       plural(count, { one: '# збіг', few: '# збіги', many: '# збігів', other: '# збігу' }),
     noMatches: (query: string, location: string) =>
       `У місці зберігання «${location}» немає збігів із «${query}».`,
+    noMatchesAnywhere: (query: string) => `У жодному місці зберігання немає збігів із «${query}».`,
     noLocations: 'У цьому домогосподарстві ще немає місць зберігання.',
     fallbackLocation: 'Інше',
   },
@@ -770,8 +771,8 @@ export const uk = {
     turningOff: 'Вимикаємо…',
   },
 
-  planner: {
-    title: 'Планувальник',
-    description: 'Планування меню з’явиться незабаром.',
+  cook: {
+    title: 'Приготувати',
+    description: 'Ця сторінка з’явиться незабаром.',
   },
 } satisfies Messages;

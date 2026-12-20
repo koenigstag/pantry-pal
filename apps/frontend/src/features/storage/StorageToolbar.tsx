@@ -1,4 +1,13 @@
-import { ArrowDown, ArrowUp, ChevronDown, FolderInput, ListPlus, Trash, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  FolderInput,
+  ListPlus,
+  Plus,
+  Trash,
+  X,
+} from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import { messages } from '../../i18n/messages';
@@ -103,5 +112,27 @@ export function SelectionBar({
         />
       </div>
     </fieldset>
+  );
+}
+
+/**
+ * The floating +, in the bottom corner of the list and over its items, so adding
+ * is a tap away wherever the list is scrolled to. The plus card after the last
+ * item stays too. The page places it; this is only the button.
+ *
+ * Its outline is the accent rather than `focus-ring`'s current colour, which on
+ * an accent button would be the light `on-accent` against a light page.
+ */
+export function AddItemButton({ onAdd }: { onAdd: () => void }): ReactElement {
+  return (
+    <button
+      type="button"
+      onClick={onAdd}
+      aria-label={messages.storage.addItem}
+      title={messages.storage.addItem}
+      className="flex size-14 cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent shadow-lg transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <Plus aria-hidden="true" className="size-7" />
+    </button>
   );
 }

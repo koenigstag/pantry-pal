@@ -1,5 +1,5 @@
 import { SUPPORTED_LOCALES, type SupportedLocale } from '@pantry-pal/shared';
-import { CalendarDays, LogOut } from 'lucide-react';
+import { CookingPot, LogOut } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import { useId, useState, type ReactElement } from 'react';
 
@@ -17,12 +17,12 @@ import { NotificationsSection } from './profile/NotificationsSection';
 import { ComingSoonPage } from './shell/ComingSoonPage';
 import { PageStatus } from './shell/PageStatus';
 
-export function PlannerPage(): ReactElement {
+export function CookPage(): ReactElement {
   return (
     <ComingSoonPage
-      title={messages.planner.title}
-      description={messages.planner.description}
-      icon={CalendarDays}
+      title={messages.cook.title}
+      description={messages.cook.description}
+      icon={CookingPot}
     />
   );
 }

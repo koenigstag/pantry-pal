@@ -36,7 +36,7 @@ src/features/shopping/     the Shopping page, the list picker, the lists editor,
 src/features/data/         the Data sheet: exporting a backup, importing one or another app's file
 src/features/assistant/    the text assistant's sheet: write, preview the proposed changes, apply
 src/features/connect/      MCP: the consent page an assistant elsewhere sends the user to; Profile's connections
-src/features/pages.tsx     Planner placeholder, Profile
+src/features/pages.tsx     Cook placeholder, Profile
 src/stores/                AuthStore, PantryStore (the household, from the mirror), QuantityUpdates (overlay), NoticeStore
 src/offline/               the offline mirror: RxDB database, replication, merge rules, forgetting on sign-out
 src/services/              http (fetch), session (tokens), api (REST and sync), socket, push (the browser's side)
@@ -81,10 +81,22 @@ src/i18n/                  message catalog and Intl formatters
   validates `toCreate(draft)` against `CreatePantryItemDto` plus `ruleErrors`,
   lets the quantity step no lower than 1, and asks before discarding a form
   with anything typed into it.
-- It opens from the ⋮ menu and from the plus card after the last item of every
+- It opens from the ⋮ menu, from the plus card after the last item of every
   storage space (`AddItemCard`), filled like an item's photo, which is all an
-  empty space shows. Either way the form starts in the space on screen. Search
-  results leave the card out, since a new item would not be among them.
+  empty space shows, and from the floating + (`AddItemButton`) in the list's
+  bottom corner. That one floats over the items: a sticky wrapper with no
+  height at the foot of the section, so it stays above the phone's tab bar
+  however far the list scrolls and never leaves the list's column on a wide
+  screen; the panes pad their foot so the last row scrolls clear of it. Every
+  way, the form starts in the space on screen. Search results leave out both
+  the card and the floating +, since a new item would not be among them.
+- **A search narrows the tabs** to the spaces holding a match, each with its
+  count, and the swipe pages through those only; the + beside the tabs is left
+  out meanwhile. A search that leaves the open space without a match moves on
+  to the first space holding one (`replace`, a `<Navigate>` element rather than
+  an early return, so the search field stays mounted) — but not while an item's
+  details are open over the list. With no match anywhere there are no tabs at
+  all, and the page says so (`noMatchesAnywhere`).
 - Field errors come from the catalog (`itemFieldErrors`), one message per field
   saying what it accepts, rather than class-validator's English. Rules a DTO
   cannot state (size value and unit together, no future opened date) live in
@@ -314,8 +326,8 @@ out as `Authorization: Bearer` and in the socket handshake; the refresh token
 Users know locations as **storage spaces**: the message catalog says so
 everywhere, while code, routes, the API and the database keep `location`.
 
-`LocationEditorDialog` opens from the `+` beside the tabs and from Edit storage
-spaces in the ⋮ menu, showing the saved locations only; its Add storage space
+`LocationEditorDialog` opens from the `+` beside the tabs (left out while a
+search narrows them) and from Edit storage spaces in the ⋮ menu, showing the saved locations only; its Add storage space
 button appends an empty row, which is ignored on save until named. It
 renames, adds, deletes and reorders, then saves everything with **one**
 `PUT .../locations` (`PantryStore.saveLocations`); other clients receive one

@@ -55,7 +55,7 @@ export const de = {
     label: 'Hauptmenü',
     storage: 'Vorrat',
     shopping: 'Einkauf',
-    planner: 'Planer',
+    cook: 'Kochen',
     profile: 'Profil',
   },
 
@@ -117,6 +117,7 @@ export const de = {
     itemCount: (count: number) => plural(count, { other: '# Artikel' }),
     matchCount: (count: number) => plural(count, { other: '# Treffer' }),
     noMatches: (query: string, location: string) => `In „${location}“ passt nichts zu „${query}“.`,
+    noMatchesAnywhere: (query: string) => `In keinem Lagerort passt etwas zu „${query}“.`,
     noLocations: 'Dieser Haushalt hat noch keine Lagerorte.',
     fallbackLocation: 'Sonstiges',
   },
@@ -733,8 +734,8 @@ export const de = {
     turningOff: 'Wird ausgeschaltet …',
   },
 
-  planner: {
-    title: 'Planer',
-    description: 'Die Essensplanung kommt bald.',
+  cook: {
+    title: 'Kochen',
+    description: 'Diese Seite kommt bald.',
   },
 } satisfies Messages;

@@ -26,7 +26,6 @@ export const frCA = {
     ...fr.nav,
     storage: 'Garde-manger',
     shopping: 'Épicerie',
-    planner: 'Planification',
   },
 
   errors: {
@@ -154,10 +153,5 @@ export const frCA = {
       },
       'list-bought': { ...fr.notifications.topics['list-bought'], label: 'Épicerie faite' },
     },
-  },
-
-  planner: {
-    ...fr.planner,
-    title: 'Planification',
   },
 } satisfies Messages;
