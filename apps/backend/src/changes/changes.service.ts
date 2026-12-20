@@ -357,6 +357,7 @@ function plannedItem(
     name: fields.name,
     category: fields.category,
     isEdible: null,
+    ingredientId: null,
     unit: fields.unit,
     sizeValue: fields.sizeValue,
     sizeUnit: fields.sizeUnit,

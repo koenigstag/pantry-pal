@@ -434,3 +434,15 @@ export const PUSH_SERVICE_HOSTS = [
 ] as const;
 /** The longest endpoint taken: the services' own are a few hundred characters. */
 export const MAX_PUSH_ENDPOINT_LENGTH = 1024;
+
+/**
+ * An `ingredients.id`: the Open Food Facts taxonomy's language and name,
+ * `en:whole-milk`. The longest in the taxonomy is under 100 characters.
+ */
+export const MAX_INGREDIENT_ID_LENGTH = 160;
+/** A search for an ingredient: about an item name's length. */
+export const MAX_INGREDIENT_QUERY_LENGTH = MAX_ITEM_NAME_LENGTH;
+/** How many ingredients a search answers with, best first. */
+export const INGREDIENT_SEARCH_LIMIT = 20;
+/** How many ingredients one lookup by id may name: a page of a household's items. */
+export const MAX_INGREDIENT_LOOKUP_IDS = 200;
