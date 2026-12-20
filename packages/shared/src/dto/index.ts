@@ -21,6 +21,7 @@ export * from './location.dto';
 export * from './me.dto';
 export * from './pantry-item.dto';
 export * from './push.dto';
+export * from './recipe.dto';
 export * from './shopping-list.dto';
 export * from './sub-item.dto';
 export * from './sync.dto';

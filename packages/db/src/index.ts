@@ -18,6 +18,8 @@ export type {
   ProductRow,
   PushDeviceRow,
   PushOutboxRow,
+  RecipeRow,
+  RecipeTranslationRow,
   RefreshTokenRow,
   ShoppingListEntryRow,
   ShoppingListRow,

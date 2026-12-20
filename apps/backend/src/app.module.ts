@@ -18,6 +18,7 @@ import { OAuthModule } from './oauth/oauth.module';
 import { PushModule } from './push/push.module';
 import { ChangeFeedModule } from './realtime/change-feed';
 import { RealtimeModule } from './realtime/realtime.module';
+import { RecipesModule } from './recipes/recipes.module';
 import { ShoppingListsModule } from './shopping-lists/shopping-lists.module';
 import { SyncModule } from './sync/sync.module';
 import { UnitsModule } from './units/units.module';
@@ -47,6 +48,7 @@ import { UnitsModule } from './units/units.module';
     AssistantModule,
     OAuthModule,
     McpModule,
+    RecipesModule,
     AdminModule,
     RealtimeModule,
   ],

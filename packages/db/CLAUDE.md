@@ -7,10 +7,10 @@ workspace-wide guidance.
 
 ## Status: implemented
 
-Twenty-three tables, the transaction layer, seed data, and repositories for users,
+Twenty-six tables, the transaction layer, seed data, and repositories for users,
 refresh tokens, households, members, locations, items (with their units), item events, units,
-categories, ingredients, the default storage spaces, shopping lists and their entries, the
-OAuth authorization server behind the backend's MCP endpoint, and push
+categories, ingredients, recipes, the default storage spaces, shopping lists and their entries,
+the OAuth authorization server behind the backend's MCP endpoint, and push
 notifications' devices and outbox.
 
 The initial migration has been applied to a real PostgreSQL 18 instance and the
@@ -183,8 +183,12 @@ These are deliberate. Changing any of them affects the whole workspace.
     non-food categories are never chosen. `SET NULL`, so a category stays
     deletable; a code the database lacks is left out at import.
   - **`ingredient_parents`** is the taxonomy's hierarchy, a graph (a row may have
-    several parents). Nothing reads it yet: recipe matching will, so that cheddar
-    satisfies a recipe asking for cheese.
+    several parents). Recipe matching reads it upwards
+    (`RecipesRepository.stockedIngredientIds`), so that cheddar satisfies a
+    recipe asking for cheese.
+  - **`IngredientsRepository.resolveName`** takes a recipe's name for one
+    ingredient: equal, then by word stems, then by trigrams; see the backend's
+    Recipes section.
 - **Locations are soft-deleted.** The items foreign key is `RESTRICT` and counts
   consumed, discarded and soft-deleted rows too, so a hard delete would be
   impossible for any location that ever held an item. The case-insensitive name
@@ -468,6 +472,13 @@ trigram index needs. Verified on PGlite (PostgreSQL 17 compiled to WebAssembly,
 with its `pg_trgm`), not on PostgreSQL 18: every migration from empty, the seed,
 the real taxonomy imported twice (idempotent), and the API checks of the backend
 and the frontend over it. `drizzle-kit generate` reports no changes.
+
+`0012_recipes` adds `recipes`, `recipe_translations` and `recipe_favourites`,
+exactly as drizzle-kit generated them; verified on PostgreSQL 16 from empty with
+the seed. A recipe is Cooklang text plus the `jsonb` document the backend parses
+from it; `household_id` NULL marks a recommendation, as for `products`.
+`recipes_household_source_url_idx` (partial) keeps one copy of a page per
+household. That a favourite names a recommendation is the backend's to keep.
 
 ## Resolved: categories are a table
 
