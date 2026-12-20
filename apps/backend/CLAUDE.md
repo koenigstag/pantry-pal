@@ -804,7 +804,23 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
   `/login` and `/oidcauth`, allowing `/catalog` and `/product`. Prices depend on
   the store a session picked (`shopid`). How our server may act on a user's ATB
   account — and whether it fills the cart or also checks out — is the user's
-  decision, still open. Silpo, Metro, Rozetka and Epicentr are candidates after.
+  decision, still open.
+- **The other candidates**, surveyed on 2026-12-20 with a few public GETs each:
+  - **Silpo** has an official MCP server for buyers, `https://mcp.silpo.ua/mcp`,
+    behind OAuth 2.1 with dynamic registration and PKCE (verified): the user
+    signs in on Silpo's own page, and its tools find products, fill the user's
+    cart and answer with a checkout link (`checkoutWebLink`). A provider would
+    be an OAuth client of it — this backend's own MCP flow, the other way round —
+    reading tool names from `tools/list`, since they change. Its terms forbid
+    using it to compare prices between chains or to collect prices in bulk.
+    Search needs a cart context (branch, delivery type, time slot).
+  - **Metro** sells online through **Zakaz.ua** (`stores-api.zakaz.ua`, kopecks,
+    EAN as product id), which also serves Novus, Auchan, Epicentr FOOD and other
+    chains. Its API host's robots.txt is `Disallow: /` and its terms forbid
+    commercial reuse; Zakaz.ua announces an MCP server, invite-only so far.
+  - **Rozetka** and **Epicentr** offer sellers an API, not buyers; their useful
+    hosts sit behind Cloudflare or robots.txt, and sign-in needs a captcha.
+    Epicentr's groceries are sold through Zakaz.ua.
 
 ## Text assistant
 
