@@ -32,6 +32,15 @@ export class ShoppingListEntriesRepository {
       .orderBy(asc(shoppingListEntries.createdAt), asc(shoppingListEntries.id));
   }
 
+  /** A list's entries not ticked off yet, in the order they were added: what an order form starts from. */
+  stillToBuy(householdId: string, listId: string): Promise<ShoppingListEntryRow[]> {
+    return this.db
+      .select()
+      .from(shoppingListEntries)
+      .where(and(this.onList(householdId, listId), isNull(shoppingListEntries.checkedAt)))
+      .orderBy(asc(shoppingListEntries.createdAt), asc(shoppingListEntries.id));
+  }
+
   /**
    * Entries changed since the checkpoint, deleted ones included, in the order a
    * sync pull walks them.
@@ -196,6 +205,31 @@ export class ShoppingListEntriesRepository {
       .update(shoppingListEntries)
       .set({ deletedAt: sql`now()` })
       .where(and(this.onList(householdId, listId), inArray(shoppingListEntries.id, [...ids])))
+      .returning();
+  }
+
+  /**
+   * Ticks off those of the entries named that are still to buy — ordered from
+   * a store, say — and returns the ones it ticked. An entry gone or ticked
+   * already is left as it is.
+   */
+  checkMany(
+    householdId: string,
+    listId: string,
+    ids: readonly string[],
+  ): Promise<ShoppingListEntryRow[]> {
+    if (ids.length === 0) return Promise.resolve([]);
+
+    return this.db
+      .update(shoppingListEntries)
+      .set({ checkedAt: sql`now()` })
+      .where(
+        and(
+          this.onList(householdId, listId),
+          inArray(shoppingListEntries.id, [...ids]),
+          isNull(shoppingListEntries.checkedAt),
+        ),
+      )
       .returning();
   }
 

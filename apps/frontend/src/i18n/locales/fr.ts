@@ -528,6 +528,72 @@ export const fr = {
       'Quelqu’un d’autre a modifié les listes de courses pendant votre modification. Ses changements figurent maintenant dans la liste\u00A0: vérifiez-la et enregistrez à nouveau.',
   },
 
+  order: {
+    demoStore: 'Magasin de démonstration',
+    chooseStore: 'Magasin en ligne',
+    storeSheetTitle: (list: string) => `Commander ${q(list)} chez`,
+    storeSheetHint:
+      'Chaque membre du foyer pourra alors y commander en quelques gestes tout ce qui reste à acheter.',
+    noStore: 'Aucun magasin',
+    noStoreHint: 'Faire les achats de cette liste vous-même',
+    current: 'Choisi',
+    storeSaved: (store: string, list: string) => `${q(list)} se commande désormais chez ${store}.`,
+    storeCleared: (list: string) => `${q(list)} n’a plus de magasin.`,
+    orderFrom: (store: string) => `Commander chez ${store}`,
+    title: (store: string) => `Commander chez ${store}`,
+    loading: 'Recherche de tout dans le magasin…',
+    offline: 'Commander nécessite une connexion. Réessayez dès que vous êtes en ligne.',
+    nothingToOrder: 'Il ne reste rien à acheter sur cette liste.',
+    intro:
+      'Chaque article qui reste à acheter est associé à un produit du magasin. Vérifiez-les, remplacez ceux que vous voulez et décochez ce que vous achèterez ailleurs.',
+    onList: (amount: string) => `${amount} sur la liste`,
+    remembered: 'Comme la dernière fois',
+    noMatch: (store: string) => `Rien trouvé chez ${store}.`,
+    choose: 'Choisir un produit',
+    change: 'Changer',
+    include: (name: string) => `Commander ${q(name)}`,
+    outOfStock: 'En rupture de stock',
+    pickAnother: 'Plus disponible\u00A0: choisissez un autre produit.',
+    packages: (name: string) => `Nombre d’emballages de ${q(name)}`,
+    morePackages: (name: string) => `Un emballage de plus de ${q(name)}`,
+    fewerPackages: (name: string) => `Un emballage de moins de ${q(name)}`,
+    each: (price: string) => `${price} l’unité`,
+    comment: 'Note pour le magasin',
+    commentHint: 'Où laisser la commande, ou par quoi remplacer ce qui manquerait.',
+    total: 'Total',
+    products: (count: number) => plural(count, { one: '# produit', other: '# produits' }),
+    place: (total: string) => `Commander pour ${total}`,
+    placeShort: 'Commander',
+    placing: 'Envoi de la commande…',
+    nothingChosen: 'Cochez au moins un produit à commander.',
+    pickerTitle: (name: string) => `Produit pour ${q(name)}`,
+    search: 'Rechercher dans le magasin',
+    searching: 'Recherche…',
+    noResults: 'Rien trouvé. Essayez d’autres mots.',
+    placed: 'Commande passée',
+    placedNumber: (store: string, number: string) =>
+      `${store} a accepté votre commande n°\u00A0${number}.`,
+    placedCart:
+      'Ce que vous avez commandé est maintenant dans le panier. À la livraison, appuyez sur Acheté et tout retourne à sa place.',
+    viewAtStore: 'Voir sur le site du magasin',
+    done: 'Terminé',
+    lastOrder: (date: string, number: string) =>
+      `Dernière commande\u00A0: ${date}, n°\u00A0${number}`,
+    errors: {
+      storeChanged:
+        'Cette liste se commande maintenant dans un autre magasin, ou dans aucun. Rouvrez le formulaire de commande.',
+      listChanged: 'La liste a changé entre-temps. Rouvrez le formulaire de commande.',
+      unavailable:
+        'Certains produits ne sont plus disponibles. Choisissez-en d’autres pour ceux qui sont signalés.',
+      rejected: (reason: string) =>
+        reason === ''
+          ? 'Le magasin a refusé la commande.'
+          : `Le magasin a refusé la commande\u00A0: ${reason}`,
+      unreachable: 'Le magasin ne répond pas pour le moment. Réessayez un peu plus tard.',
+      tooMany: 'Trop de demandes au magasin. Attendez une minute, puis réessayez.',
+    },
+  },
+
   data: {
     title: 'Données',
     import: 'Importer',

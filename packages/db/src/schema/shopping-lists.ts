@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  check,
   index,
   integer,
   pgTable,
@@ -40,6 +41,15 @@ export const shoppingLists = pgTable(
      * items' defaults stay, so restoring brings it back as it was.
      */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /**
+     * The online store the list is ordered from: a provider's code
+     * (`STORE_PROVIDERS` in shared), or null for none. Checked for its form
+     * only, as locales are: a CHECK built from the list would need a migration
+     * for every new store, and a code the server stops offering simply reads
+     * as unavailable. Kept out of the wire's `ShoppingList`, which the offline
+     * mirror holds; `StoresService` serves it.
+     */
+    storeProvider: text('store_provider'),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -64,6 +74,7 @@ export const shoppingLists = pgTable(
      * keys that keep entries and item defaults inside their own household.
      */
     unique('shopping_lists_household_id_id_unique').on(t.householdId, t.id),
+    check('shopping_lists_store_provider_format', sql`store_provider ~ '^[a-z][a-z0-9-]{0,31}$'`),
   ],
 );
 

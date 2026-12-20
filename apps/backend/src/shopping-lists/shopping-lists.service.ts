@@ -339,6 +339,38 @@ export class ShoppingListsService {
     return entry;
   }
 
+  /**
+   * Ticks off the entries named that are still on the list and still to buy —
+   * what was just ordered from a store — and announces them. Answers with the
+   * entries it ticked. Quietly does nothing on a list deleted or archived
+   * meanwhile: the order went out anyway, and freezing a list must not undo it.
+   */
+  @Transactional()
+  async checkEntries(
+    membership: Membership,
+    listId: string,
+    ids: readonly string[],
+  ): Promise<ShoppingListEntry[]> {
+    const { householdId } = membership;
+    const list = await this.lists.lock(householdId, listId, 'share');
+    if (list === undefined || list.archivedAt !== null) return [];
+
+    const rows = await this.entries.checkMany(householdId, listId, ids);
+    if (rows.length === 0) return [];
+
+    const entries = rows.map(toShoppingListEntry);
+    const items = await this.items.findByIds(householdId, [
+      ...new Set(rows.map((row) => row.itemId)),
+    ]);
+    this.changes.publish({
+      type: 'shopping-list-entries.upserted',
+      householdId,
+      entries,
+      items: items.map(toPantryItem),
+    });
+    return entries;
+  }
+
   @Transactional()
   async removeEntry(membership: Membership, listId: string, id: string): Promise<void> {
     const { householdId } = membership;

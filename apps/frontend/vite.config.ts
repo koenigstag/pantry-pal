@@ -100,13 +100,18 @@ export default defineConfig(({ mode }) => {
               // too, since the offline mirror keeps its own copy, and a stale page
               // answering for the server would skip changes it has not seen. So
               // does the export: an old backup passed off as today's is worse
-              // than none.
+              // than none. And so do a store's catalog, the order form and the
+              // orders: yesterday's prices and stock are not the store's, and a
+              // store slower than the timeout below would be answered from them.
               // The path is spelled out again because this function becomes source.
               urlPattern: ({ url, request }) =>
                 request.method === 'GET' &&
                 url.pathname.startsWith('/api/v1/') &&
                 !url.pathname.includes('/sync/') &&
-                !url.pathname.endsWith('/export'),
+                !url.pathname.endsWith('/export') &&
+                !url.pathname.endsWith('/products') &&
+                !url.pathname.endsWith('/order-draft') &&
+                !url.pathname.endsWith('/orders'),
               handler: 'NetworkFirst',
               options: {
                 cacheName: API_CACHE_NAME,

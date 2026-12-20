@@ -50,6 +50,7 @@ src/
   locations/    per-household locations: CRUD, reorder, soft delete
   items/        per-household items and their event history; running out, restocking
   shopping-lists/ lists and their entries: the editor's save, archiving, putting away
+  stores/       online stores: a provider per store, binding a list to one, the order form, orders
   sync/         the offline mirror: pulls since a checkpoint, pushes through the services
   data/         the Data sheet: an .xlsx backup out; imports in, from a backup or KitchenPal
   assistant/    the text assistant: Claude reads what someone wrote and proposes changes
@@ -91,6 +92,11 @@ PATCH  DELETE          /households/:householdId/shopping-lists/:listId
 POST                   /households/:householdId/shopping-lists/:listId/entries           itemIds, quantity
 PATCH  DELETE          /households/:householdId/shopping-lists/:listId/entries/:entryId  quantity, checked
 POST                   /households/:householdId/shopping-lists/:listId/put-away          entryIds
+GET                    /households/:householdId/stores                the stores offered, and the lists bound to one
+GET                    /households/:householdId/stores/:provider/products  ?q=; a store's catalog, searched; 60/min per account
+PUT                    /households/:householdId/shopping-lists/:listId/store         provider, or null for none
+GET                    /households/:householdId/shopping-lists/:listId/order-draft   the order form; 60/min per account
+GET    POST            /households/:householdId/shopping-lists/:listId/orders        POST: sends an order; 10/min per account
 GET                    /households/:householdId/sync/:collection      ?updatedAt=&id=&limit=&subItems=
 POST                   /households/:householdId/sync/:collection/push rows: items, entries only
 GET                    /households/:householdId/export                an .xlsx backup
@@ -235,8 +241,9 @@ sockets.
 - **Each reset is logged** with the user's id.
 
 **Rate limits** come from `@nestjs/throttler`, in memory and per process, and only
-the auth controller, the password change and the assistant's interpreting use
-its guard (`rate-limits.ts`).
+the auth controller, the password change, the assistant's interpreting, the test
+notification and the routes that reach an online store use its guard
+(`rate-limits.ts`).
 Each route has its own budget: per client address, 10 requests a minute for
 sign-up, sign-in and dev sign-in and 30 for refresh and sign-out; per account, 5
 password changes, so a copied access token gains nothing from many addresses.
@@ -715,6 +722,89 @@ topic (`PUSH_TOPIC`), set per device:
   device subscribes against the public key, so a new pair silently stops
   reaching all of them. A failure to schedule the jobs is logged, not thrown: the
   pantry works without push.
+
+## Ordering from online stores
+
+A shopping list can be bound to an online store and ordered from it: the order
+form maps each entry still to buy to one of the store's products, the user
+checks the matches and changes any, and the server sends the order the way that
+store takes one. Designed on 2026-12-20; `src/stores/`.
+
+- **A provider per store** (`StoreProvider` in `store-provider.ts`): search the
+  catalog, re-price products by id, and place an order. It speaks the store's
+  language and nothing of the household's — search text, product ids, an order
+  — so every rule (whose list, which entries, remembered products, ticking what
+  was ordered) lives once, in `StoresService`. A new store is a code in
+  `STORE_PROVIDER` (shared), a class in `providers/`, and a case in
+  `createProvider` (`store-providers.ts`).
+- **`STORE_PROVIDERS`** (configuration) names the stores a server offers, in
+  order. Unset, it is `demo` outside production and none in it; an unknown code
+  refuses to boot. With none, `GET .../stores` lists no providers, which the
+  frontend reads as "hide ordering". The boot log says which.
+- **The demo store** (`providers/demo-store.ts`, `demo-catalog.ts`) is built in:
+  about fifty groceries and household goods named in every language the app
+  speaks, searched in memory, priced in hryvnias, and an order taken at once
+  (`DEMO-` and the start of our id) and sent nowhere. Salmon is out of stock, to
+  show a refusal. Its search (`product-search.ts`) matches word by word in any
+  language, lets Russian and Ukrainian endings differ by up to two letters on
+  both words (молоко, молока — but not молотый), weighs a product's other
+  names (`aliases`) a little below its own, and breaks ties by the words of the
+  name shown in the user's language. A store with a search engine of its own is
+  asked instead.
+- **The binding is `shopping_lists.store_provider`**, kept out of the wire's
+  `ShoppingList`: the offline mirror holds that shape, and ordering needs the
+  server anyway. `GET .../stores` serves it beside the providers, `PUT
+.../store` sets it (400 for a store the server does not offer), and the
+  gateway announces it as `ShoppingListStoreChanged`. Archived lists may be
+  bound too: it is a setting. Setting it moves the list's `updated_at`, so
+  mirrors pull the list again and find nothing new.
+- **The order form** (`GET .../order-draft`) is each entry still to buy, in the
+  order it was added, with a product to suggest and a few others
+  (`STORE_ALTERNATIVES`). The suggestion is what the item was ordered as last
+  time at this store (`store_product_links`, `matchedBy: remembered`) while the
+  store still sells it, else the store's first hit for the item's name that is
+  in stock (`search`), else none. One search per entry, four at a time. A list
+  with no store, or one the server no longer offers, is a 409 `store-changed`.
+- **Placing an order** (`POST .../orders`, `PlaceStoreOrderDto`), in order:
+  1. The id is the client's. One that exists answers with that order as it
+     stands — a replay after a lost answer — and on another list is a 409.
+  2. The list must still be bound to the store the form was filled for
+     (`store-changed`), every entry must still be on it (`list-changed`), and
+     the store re-prices every product itself: one not sold or out of stock is
+     a 409 `product-unavailable` whose body names them (`productIds`). The
+     client's prices are never read.
+  3. The order is recorded as `sending` and committed **before** the store is
+     called, outside any transaction, so an order the store may have taken is
+     never lost and no row stays locked while a store answers.
+  4. Taken: `placed` with the store's number and link, each item remembers its
+     product, and the entries ordered are ticked off — into the cart — through
+     `ShoppingListsService.checkEntries`, which announces them and leaves an
+     archived or deleted list alone. Refused (`StoreRejectedError`): `failed`
+     with the store's words and a 502 `store-rejected`; unreachable or slower
+     than 30 seconds (`StoreUnreachableError`, or the deadline, which holds even
+     for a provider that ignores its `AbortSignal`): `failed` and a 503
+     `store-unreachable`. Any other error is recorded as failed without its
+     message, which is not for members to read, and is a 500.
+  - An order whose store took it but whose recording then failed stays
+    `sending`, and is logged with the store's number. So does one cut off by a
+    restart: its fate is the store's to tell.
+- **Prices are integers in minor units** (kopiykas) of the store's currency,
+  never floats; totals are worked out from the store's prices at sending.
+  Quantities are whole packages, at most `MAX_STORE_ORDER_QUANTITY`; products
+  sold by weight wait for a store that has them.
+- **A provider is told the user's language and a deadline**
+  (`StoreRequestContext`), and an order's display name, never an email.
+- **Rate limits** (`rate-limits.ts`): 60 searches and order forms a minute per
+  account, and 10 orders.
+- **Not yet:** a real store. ATB comes first (atbmarket.com): its search
+  (`/sch?query=`) and cart (`POST /shop/cart/wquantity`, JSON with the shop and
+  product ids, behind a CSRF token and a session cookie) are its own site's,
+  sign-in is ATB ID by phone (OIDC at `mobapp.atbmarket.com`, the site's own
+  client), and its robots.txt keeps automated clients off `/sch`, `/shop/cart`,
+  `/login` and `/oidcauth`, allowing `/catalog` and `/product`. Prices depend on
+  the store a session picked (`shopid`). How our server may act on a user's ATB
+  account — and whether it fills the cart or also checks out — is the user's
+  decision, still open. Silpo, Metro, Rozetka and Epicentr are candidates after.
 
 ## Text assistant
 

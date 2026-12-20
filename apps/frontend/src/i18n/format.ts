@@ -23,6 +23,28 @@ export function formatPercent(percent: number): string {
   return percentFormat.format(percent / 100);
 }
 
+const moneyFormats = new Map<string, Intl.NumberFormat>();
+
+/**
+ * A price in minor units (kopiykas, cents) of an ISO 4217 currency, as the
+ * language writes it: `42,90 ₴`, `UAH 42.90`. How many minor units make one is
+ * the currency's own — none for the yen — so it comes from `Intl` too.
+ */
+export function formatMoney(minorUnits: number, currency: string): string {
+  let format = moneyFormats.get(currency);
+  if (format === undefined) {
+    try {
+      format = new Intl.NumberFormat(LOCALE, { style: 'currency', currency });
+    } catch {
+      // Not a currency code `Intl` knows: the number, then the code.
+      return `${formatNumber(minorUnits / 100)}\u00A0${currency}`;
+    }
+    moneyFormats.set(currency, format);
+  }
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+  return format.format(minorUnits / 10 ** digits);
+}
+
 const listFormat = new Intl.ListFormat(LOCALE, { style: 'long', type: 'conjunction' });
 
 /** `['Name', 'Notes']` -> `"Name and Notes"`, with the locale's own conjunction. */

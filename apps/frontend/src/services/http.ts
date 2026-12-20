@@ -6,12 +6,20 @@ export class ApiError extends Error {
   readonly status: number;
   /** What some refusals name their reason by, beside the message: an import's `wrong-format`. */
   readonly code: string | undefined;
+  /** The refusal's body as sent, for what a few name beyond the code: an order's unavailable products. */
+  readonly body: Readonly<Record<string, unknown>>;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    body: Readonly<Record<string, unknown>> = {},
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.body = body;
   }
 }
 
@@ -19,6 +27,7 @@ interface NestErrorBody {
   message?: string | string[];
   error?: string;
   code?: string;
+  [field: string]: unknown;
 }
 
 async function readError(response: Response): Promise<ApiError> {
@@ -32,6 +41,7 @@ async function readError(response: Response): Promise<ApiError> {
         message,
         response.status,
         typeof body.code === 'string' ? body.code : undefined,
+        body,
       );
     }
   } catch {

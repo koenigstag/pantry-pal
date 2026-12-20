@@ -10,6 +10,7 @@ export * from './push.repository';
 export * from './refresh-tokens.repository';
 export * from './shopping-list-entries.repository';
 export * from './shopping-lists.repository';
+export * from './stores.repository';
 export * from './sub-items.repository';
 export * from './units.repository';
 export * from './users.repository';

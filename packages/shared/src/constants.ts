@@ -57,6 +57,7 @@ export const PANTRY_EVENT = {
   ShoppingListsUpserted: 'pantry:shopping-lists-upserted',
   ShoppingListEntriesUpserted: 'pantry:shopping-list-entries-upserted',
   ShoppingListEntriesDeleted: 'pantry:shopping-list-entries-deleted',
+  ShoppingListStoreChanged: 'pantry:shopping-list-store-changed',
 } as const;
 export type PantryEventName = (typeof PANTRY_EVENT)[keyof typeof PANTRY_EVENT];
 
@@ -434,3 +435,67 @@ export const PUSH_SERVICE_HOSTS = [
 ] as const;
 /** The longest endpoint taken: the services' own are a few hundred characters. */
 export const MAX_PUSH_ENDPOINT_LENGTH = 1024;
+
+/**
+ * Online stores a shopping list can be ordered from. Each is a provider in the
+ * backend (`src/stores/providers/`) that searches the store's catalog and sends
+ * it an order its own way; a server offers the ones `STORE_PROVIDERS` enables.
+ * Spelled as stored in `shopping_lists.store_provider` and in the URLs.
+ */
+export const STORE_PROVIDER = {
+  /** A built-in store with a small catalog, which accepts every order: for trying the flow out. */
+  Demo: 'demo',
+} as const;
+export type StoreProviderCode = (typeof STORE_PROVIDER)[keyof typeof STORE_PROVIDER];
+export const STORE_PROVIDERS = Object.values(STORE_PROVIDER);
+
+/** How an order stands: sent to the store, taken by it, or turned down. */
+export const STORE_ORDER_STATUS = {
+  /** Recorded, and on its way to the store. One that stays so was cut off midway: its fate is unknown. */
+  Sending: 'sending',
+  /** The store took it, under its own number (`StoreOrder.externalId`). */
+  Placed: 'placed',
+  /** The store turned it down, or could not be reached; `StoreOrder.failure` says why. */
+  Failed: 'failed',
+} as const;
+export type StoreOrderStatus = (typeof STORE_ORDER_STATUS)[keyof typeof STORE_ORDER_STATUS];
+export const STORE_ORDER_STATUSES = Object.values(STORE_ORDER_STATUS);
+
+/** Why an order was refused: the `code` of its 4xx or 5xx, which clients word themselves. */
+export const STORE_ORDER_ERROR = {
+  /** The list is bound to another store now, or to none: the products picked belong to another catalog. */
+  StoreChanged: 'store-changed',
+  /** An entry ordered is no longer on the list. */
+  ListChanged: 'list-changed',
+  /** A product picked is no longer sold, or out of stock. */
+  ProductUnavailable: 'product-unavailable',
+  /** The store answered, and said no. */
+  StoreRejected: 'store-rejected',
+  /** The store could not be reached, or did not answer in time. */
+  StoreUnreachable: 'store-unreachable',
+} as const;
+export type StoreOrderErrorCode = (typeof STORE_ORDER_ERROR)[keyof typeof STORE_ORDER_ERROR];
+
+/** How an order form's suggestion for an entry was found. */
+export const STORE_MATCH = {
+  /** The product this item was ordered as last time, from this store. */
+  Remembered: 'remembered',
+  /** The store's best hit for the item's name. */
+  Search: 'search',
+} as const;
+export type StoreMatch = (typeof STORE_MATCH)[keyof typeof STORE_MATCH];
+
+/** The longest text a store's catalog is searched for. */
+export const MAX_STORE_QUERY_LENGTH = 100;
+/** The most products one search answers with. */
+export const MAX_STORE_SEARCH_RESULTS = 20;
+/** How many other hits an order form offers beside each suggestion, without searching. */
+export const STORE_ALTERNATIVES = 5;
+/** The most packages of one product an order takes. */
+export const MAX_STORE_ORDER_QUANTITY = 99;
+/** The longest note an order carries to the store. */
+export const MAX_STORE_ORDER_COMMENT_LENGTH = 500;
+/** The longest product id a store's catalog may use: theirs, so only its length is checked. */
+export const MAX_STORE_PRODUCT_ID_LENGTH = 100;
+/** How many of a list's orders `GET .../orders` answers with, newest first. */
+export const STORE_ORDER_HISTORY = 20;

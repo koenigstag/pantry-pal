@@ -604,6 +604,77 @@ const en = {
       'Someone else changed the shopping lists while you were editing. Their changes are in the list now: check it and save again.',
   },
 
+  /**
+   * Ordering a shopping list from an online store: binding the list to a store,
+   * the order form matching each entry to one of its products, and the order.
+   */
+  order: {
+    /** The built-in demo store, named in the page's language; every other store keeps its own name. */
+    demoStore: 'Demo store',
+    /** The Shopping page's ⋮ menu item that opens the store sheet. */
+    chooseStore: 'Online store',
+    storeSheetTitle: (list: string) => `Order ${list} from`,
+    storeSheetHint:
+      'Anyone in the household can then order what is still to buy from that store, in a few taps.',
+    noStore: 'No store',
+    noStoreHint: 'Shop for this list yourself',
+    /** Beside the store a list is ordered from now. */
+    current: 'Chosen',
+    storeSaved: (store: string, list: string) => `${list} is ordered from ${store} now.`,
+    storeCleared: (list: string) => `${list} has no store now.`,
+    /** The button beside how many are still to buy, naming the store. */
+    orderFrom: (store: string) => `Order from ${store}`,
+    title: (store: string) => `Order from ${store}`,
+    loading: 'Finding everything at the store…',
+    offline: 'Ordering needs a connection. Try again once you’re online.',
+    nothingToOrder: 'Nothing left to buy on this list.',
+    intro:
+      'Each thing still to buy is matched to one of the store’s products. Check them, change any, and untick what you’ll get elsewhere.',
+    /** How many the list says to buy, in the item's own words. */
+    onList: (amount: string) => `${amount} on the list`,
+    remembered: 'As last time',
+    noMatch: (store: string) => `Nothing found at ${store}.`,
+    choose: 'Choose a product',
+    change: 'Change',
+    /** The checkbox that keeps a line in the order, read by screen readers. */
+    include: (name: string) => `Order ${name}`,
+    outOfStock: 'Out of stock',
+    pickAnother: 'No longer available: choose another product.',
+    packages: (name: string) => `How many packages of ${name}`,
+    morePackages: (name: string) => `One more package of ${name}`,
+    fewerPackages: (name: string) => `One package fewer of ${name}`,
+    each: (price: string) => `${price} each`,
+    comment: 'Note for the store',
+    commentHint: 'Where to leave it, or what to bring if something is missing.',
+    total: 'Total',
+    products: (count: number) => plural(count, { one: '# product', other: '# products' }),
+    place: (total: string) => `Order for ${total}`,
+    placeShort: 'Order',
+    placing: 'Sending the order…',
+    nothingChosen: 'Tick at least one product to order.',
+    pickerTitle: (name: string) => `Product for ${name}`,
+    search: 'Search the store',
+    searching: 'Searching…',
+    noResults: 'Nothing found. Try other words.',
+    placed: 'Order placed',
+    placedNumber: (store: string, number: string) => `${store} took your order #${number}.`,
+    placedCart:
+      'What you ordered is in the cart now. Once it arrives, press Bought and it goes back to storage.',
+    viewAtStore: 'View it at the store',
+    done: 'Done',
+    lastOrder: (date: string, number: string) => `Last order: ${date}, #${number}`,
+    errors: {
+      storeChanged:
+        'This list is ordered from another store now, or from none. Open the order form again.',
+      listChanged: 'The list changed meanwhile. Open the order form again.',
+      unavailable: 'Some products are no longer available. Choose others for the ones marked.',
+      rejected: (reason: string) =>
+        reason === '' ? 'The store declined the order.' : `The store declined the order: ${reason}`,
+      unreachable: 'The store isn’t answering right now. Try again in a while.',
+      tooMany: 'Too many requests to the store. Wait a minute, then try again.',
+    },
+  },
+
   /** The Data sheet, from the Storage page's ⋮ menu: a backup out, a file in. */
   data: {
     title: 'Data',

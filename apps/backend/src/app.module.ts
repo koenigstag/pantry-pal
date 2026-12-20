@@ -18,6 +18,7 @@ import { PushModule } from './push/push.module';
 import { ChangeFeedModule } from './realtime/change-feed';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ShoppingListsModule } from './shopping-lists/shopping-lists.module';
+import { StoresModule } from './stores/stores.module';
 import { SyncModule } from './sync/sync.module';
 import { UnitsModule } from './units/units.module';
 
@@ -40,6 +41,7 @@ import { UnitsModule } from './units/units.module';
     LocationsModule,
     ItemsModule,
     ShoppingListsModule,
+    StoresModule,
     SyncModule,
     DataModule,
     AssistantModule,

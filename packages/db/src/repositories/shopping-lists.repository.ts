@@ -1,4 +1,15 @@
-import { and, asc, count, eq, getTableColumns, inArray, isNull, max, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  max,
+  sql,
+} from 'drizzle-orm';
 
 import type { Database } from '../client';
 import { shoppingLists, type NewShoppingListRow, type ShoppingListRow } from '../schema';
@@ -134,6 +145,40 @@ export class ShoppingListsRepository {
       .returning();
 
     return row;
+  }
+
+  /**
+   * Names the online store the list is ordered from, or none. Moves
+   * `updated_at` like any write, so a syncing client pulls the list again,
+   * which changes nothing it holds: the store is not part of what it syncs.
+   */
+  async setStore(
+    householdId: string,
+    id: string,
+    provider: string | null,
+  ): Promise<ShoppingListRow | undefined> {
+    const [row] = await this.db
+      .update(shoppingLists)
+      .set({ storeProvider: provider })
+      .where(this.one(householdId, id))
+      .returning();
+
+    return row;
+  }
+
+  /** The household's lists that name a store, archived ones included, in display order. */
+  withStores(householdId: string): Promise<ShoppingListRow[]> {
+    return this.db
+      .select()
+      .from(shoppingLists)
+      .where(
+        and(
+          eq(shoppingLists.householdId, householdId),
+          isNotNull(shoppingLists.storeProvider),
+          this.live(),
+        ),
+      )
+      .orderBy(asc(shoppingLists.sortOrder), asc(shoppingLists.id));
   }
 
   /**

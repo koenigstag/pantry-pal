@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto';
 
 import { resolveConnectionString } from '@pantry-pal/db';
-import { DEFAULT_BACKEND_PORT, DEFAULT_FRONTEND_PORT } from '@pantry-pal/shared';
+import {
+  DEFAULT_BACKEND_PORT,
+  DEFAULT_FRONTEND_PORT,
+  STORE_PROVIDER,
+  STORE_PROVIDERS,
+  type StoreProviderCode,
+} from '@pantry-pal/shared';
 
 export interface AppConfig {
   nodeEnv: string;
@@ -56,6 +62,14 @@ export interface AppConfig {
      * the frontend hides its switches, and no job runs.
      */
     vapid: VapidDetails | undefined;
+  };
+  stores: {
+    /**
+     * `STORE_PROVIDERS`: the online stores lists can be ordered from. Empty
+     * turns ordering off: the frontend hides it. Defaults to the demo store
+     * outside production, and to none in it.
+     */
+    providers: StoreProviderCode[];
   };
 }
 
@@ -139,6 +153,29 @@ function toVapidDetails(): VapidDetails | undefined {
     throw new Error('VAPID_SUBJECT must be a mailto: or https:// URL.');
   }
   return { publicKey, privateKey, subject };
+}
+
+/**
+ * The store providers to offer, from a comma-separated list. An unknown code
+ * throws: a typo would otherwise hide a store without a word.
+ */
+function toStoreProviders(value: string | undefined, nodeEnv: string): StoreProviderCode[] {
+  if (value === undefined) return nodeEnv === 'production' ? [] : [STORE_PROVIDER.Demo];
+
+  const codes = value
+    .split(',')
+    .map((code) => code.trim())
+    .filter((code) => code.length > 0);
+  const providers = codes.filter((code): code is StoreProviderCode =>
+    STORE_PROVIDERS.some((known) => known === code),
+  );
+  if (providers.length !== codes.length) {
+    const unknown = codes.filter((code) => !providers.some((known) => known === code));
+    throw new Error(
+      `STORE_PROVIDERS names unknown stores: ${unknown.join(', ')}. Known: ${STORE_PROVIDERS.join(', ')}.`,
+    );
+  }
+  return [...new Set(providers)];
 }
 
 function toBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -235,5 +272,6 @@ export function configuration(): AppConfig {
       model: process.env.ASSISTANT_MODEL?.trim() || DEFAULT_ASSISTANT_MODEL,
     },
     push: { vapid: toVapidDetails() },
+    stores: { providers: toStoreProviders(process.env.STORE_PROVIDERS, nodeEnv) },
   };
 }

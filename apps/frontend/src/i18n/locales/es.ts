@@ -535,6 +535,70 @@ export const es = {
       'Otra persona ha cambiado las listas de la compra mientras editabas. Sus cambios ya están en la lista: revísala y vuelve a guardar.',
   },
 
+  order: {
+    demoStore: 'Tienda de demostración',
+    chooseStore: 'Tienda en línea',
+    storeSheetTitle: (list: string) => `Pedir «${list}» a`,
+    storeSheetHint:
+      'Así cualquiera del hogar podrá pedir allí, en unos toques, todo lo que queda por comprar.',
+    noStore: 'Sin tienda',
+    noStoreHint: 'Compra lo de esta lista por tu cuenta',
+    current: 'Elegida',
+    storeSaved: (store: string, list: string) => `«${list}» se pide ahora a ${store}.`,
+    storeCleared: (list: string) => `«${list}» ya no tiene tienda.`,
+    orderFrom: (store: string) => `Pedir a ${store}`,
+    title: (store: string) => `Pedir a ${store}`,
+    loading: 'Buscando todo en la tienda…',
+    offline: 'Para pedir hace falta conexión. Vuelve a intentarlo cuando estés en línea.',
+    nothingToOrder: 'No queda nada por comprar en esta lista.',
+    intro:
+      'Cada cosa que queda por comprar está emparejada con un producto de la tienda. Revísalos, cambia los que quieras y desmarca lo que vayas a comprar en otro sitio.',
+    onList: (amount: string) => `${amount} en la lista`,
+    remembered: 'Como la última vez',
+    noMatch: (store: string) => `No se encontró nada en ${store}.`,
+    choose: 'Elegir un producto',
+    change: 'Cambiar',
+    include: (name: string) => `Pedir «${name}»`,
+    outOfStock: 'Agotado',
+    pickAnother: 'Ya no está disponible: elige otro producto.',
+    packages: (name: string) => `Cuántos envases de «${name}»`,
+    morePackages: (name: string) => `Un envase más de «${name}»`,
+    fewerPackages: (name: string) => `Un envase menos de «${name}»`,
+    each: (price: string) => `${price} c/u`,
+    comment: 'Nota para la tienda',
+    commentHint: 'Dónde dejar el pedido o con qué sustituir lo que falte.',
+    total: 'Total',
+    products: (count: number) => plural(count, { one: '# producto', other: '# productos' }),
+    place: (total: string) => `Pedir por ${total}`,
+    placeShort: 'Pedir',
+    placing: 'Enviando el pedido…',
+    nothingChosen: 'Marca al menos un producto para pedir.',
+    pickerTitle: (name: string) => `Producto para «${name}»`,
+    search: 'Buscar en la tienda',
+    searching: 'Buscando…',
+    noResults: 'No se encontró nada. Prueba con otras palabras.',
+    placed: 'Pedido realizado',
+    placedNumber: (store: string, number: string) =>
+      `${store} ha aceptado tu pedido n.º\u00A0${number}.`,
+    placedCart:
+      'Lo que has pedido está ahora en el carro. Cuando llegue, pulsa Comprado y volverá a su sitio.',
+    viewAtStore: 'Verlo en la tienda',
+    done: 'Listo',
+    lastOrder: (date: string, number: string) => `Último pedido: ${date}, n.º\u00A0${number}`,
+    errors: {
+      storeChanged:
+        'Esta lista se pide ahora a otra tienda, o a ninguna. Vuelve a abrir el formulario del pedido.',
+      listChanged: 'La lista ha cambiado mientras tanto. Vuelve a abrir el formulario del pedido.',
+      unavailable: 'Algunos productos ya no están disponibles. Elige otros para los marcados.',
+      rejected: (reason: string) =>
+        reason === ''
+          ? 'La tienda ha rechazado el pedido.'
+          : `La tienda ha rechazado el pedido: ${reason}`,
+      unreachable: 'La tienda no responde ahora mismo. Inténtalo de nuevo más tarde.',
+      tooMany: 'Demasiadas solicitudes a la tienda. Espera un minuto y vuelve a intentarlo.',
+    },
+  },
+
   data: {
     title: 'Datos',
     import: 'Importar',

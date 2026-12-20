@@ -55,3 +55,32 @@ export const PUSH_TEST_REQUESTS = {
     },
   },
 };
+
+/**
+ * `@Throttle` options for a store's catalog, searched and priced, per account:
+ * each request is a call to the store on the server's name, and an order form
+ * searches once per entry. Plenty for typing into a search box (the frontend
+ * waits for a pause) and opening the form a few times.
+ */
+export const STORE_LOOKUPS = {
+  default: {
+    limit: 60,
+    ttl: MINUTE,
+    getTracker: (request: object): string => {
+      const { user, ip } = request as PantryRequest;
+      return user === undefined ? `address:${ip ?? 'unknown'}` : `store:${user.id}`;
+    },
+  },
+};
+
+/** `@Throttle` options for sending orders to a store, per account: a few a minute is more than anyone orders. */
+export const STORE_ORDERS = {
+  default: {
+    limit: 10,
+    ttl: MINUTE,
+    getTracker: (request: object): string => {
+      const { user, ip } = request as PantryRequest;
+      return user === undefined ? `address:${ip ?? 'unknown'}` : `store-order:${user.id}`;
+    },
+  },
+};

@@ -16,6 +16,7 @@ import type {
   ShoppingListEntriesDeletedPayload,
   ShoppingListEntriesUpsertedPayload,
   ShoppingListPayload,
+  ShoppingListStorePayload,
   ShoppingListsUpsertedPayload,
 } from './types';
 
@@ -51,6 +52,7 @@ export interface ServerToClientEvents {
   [PANTRY_EVENT.ShoppingListsUpserted]: (payload: ShoppingListsUpsertedPayload) => void;
   [PANTRY_EVENT.ShoppingListEntriesUpserted]: (payload: ShoppingListEntriesUpsertedPayload) => void;
   [PANTRY_EVENT.ShoppingListEntriesDeleted]: (payload: ShoppingListEntriesDeletedPayload) => void;
+  [PANTRY_EVENT.ShoppingListStoreChanged]: (payload: ShoppingListStorePayload) => void;
 }
 
 export interface ClientToServerEvents {

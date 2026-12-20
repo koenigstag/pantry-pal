@@ -104,6 +104,16 @@ any MCP client can connect to as a custom connector. It authorizes with OAuth
 read a household and apply the same actions as the built-in assistant, through
 the same services. Details in `apps/backend/CLAUDE.md` (MCP endpoint).
 
+### Ordering from online stores
+
+A shopping list can be bound to an online store and ordered from it: an order
+form maps each entry still to buy to one of the store's products, the user
+changes any match, and the server sends the order the way that store takes one
+— a provider per store in `apps/backend/src/stores/`. `STORE_PROVIDERS` names
+the stores a server offers; the built-in demo store is on by default outside
+production. What was ordered moves into the cart. Details in
+`apps/backend/CLAUDE.md` (Ordering from online stores).
+
 ### Push notifications
 
 With VAPID keys set on the backend, a device can be told — app closed — what

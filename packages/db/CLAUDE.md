@@ -7,11 +7,11 @@ workspace-wide guidance.
 
 ## Status: implemented
 
-Twenty tables, the transaction layer, seed data, and repositories for users,
+Twenty-two tables, the transaction layer, seed data, and repositories for users,
 refresh tokens, households, members, locations, items (with their units), item events, units,
 categories, the default storage spaces, shopping lists and their entries, the
-OAuth authorization server behind the backend's MCP endpoint, and push
-notifications' devices and outbox.
+OAuth authorization server behind the backend's MCP endpoint, push
+notifications' devices and outbox, and orders from online stores.
 
 The initial migration has been applied to a real PostgreSQL 18 instance and the
 behaviour verified there: the `LEAST(...)` generated column, every CHECK
@@ -215,6 +215,19 @@ These are deliberate. Changing any of them affects the whole workspace.
   a notification goes out, so only members there at the time are told
   (`targetsInHousehold`'s `joinedBy`). `claimExpiryDue` claims a day's devices
   in one `UPDATE … RETURNING` with `SKIP LOCKED`.
+- **`shopping_lists.store_provider`** names the online store a list is ordered
+  from, a provider's code, checked for its form only
+  (`shopping_lists_store_provider_format`): a CHECK built from `STORE_PROVIDERS`
+  would need a migration for every new store, and a code the backend stops
+  offering reads as unavailable. **`store_product_links`** remembers, per item
+  and store, the store's product it was last ordered as (keyed `(item_id,
+provider)`, tenancy by `(household_id, item_id)`), replaced by every order.
+  **`store_orders`** records each order sent, under the client's id so a request
+  sent twice finds the first: its status (`STORE_ORDER_STATUSES`), the store's
+  number and link, its lines as a JSON copy of what was sent, names and prices
+  in minor units included, and the total. It references its list by
+  `(household_id, list_id)`; lists are soft-deleted, so that only cascades with
+  the household, and the author is set null when their account goes.
 - **`push_outbox`** holds what members did that others may hear of, written in
   the write's own transaction and taken a whole group at a time by
   `claimReady`'s `DELETE … RETURNING`, so two runs take disjoint rows. Its item,
@@ -406,6 +419,12 @@ generated them. Applied on PostgreSQL 18 to a database migrated from empty and
 seeded, and exercised through the backend's push flow end to end: registering,
 the outbox and its grouping, the expiry claim, and devices going with their
 session.
+
+`0011_stores` adds `shopping_lists.store_provider`, `store_product_links` and
+`store_orders` (`schema/stores.ts`, `StoreProductLinksRepository`,
+`StoreOrdersRepository`), exactly as drizzle-kit generated them. Applied on
+PostgreSQL 16 to a database migrated from empty and seeded, and exercised
+through the backend's ordering routes; `drizzle-kit generate` reports no changes.
 
 ## Resolved: categories are a table
 

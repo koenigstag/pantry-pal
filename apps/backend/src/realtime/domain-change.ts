@@ -53,5 +53,12 @@ export type DomainChange =
       readonly householdId: string;
       readonly ids: string[];
     }
+  /** A list bound to an online store, or unbound: not part of the list's wire shape. */
+  | {
+      readonly type: 'shopping-list.store-changed';
+      readonly householdId: string;
+      readonly listId: string;
+      readonly provider: string | null;
+    }
   /** Signed out, or its refresh token was reused: close the sockets it opened. */
   | { readonly type: 'session.revoked'; readonly userId: string; readonly sessionId: string };

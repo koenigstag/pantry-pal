@@ -6,6 +6,8 @@ import type {
   ITEM_EVENT_TYPE,
   ITEM_STATUS,
   PushTopic,
+  StoreMatch,
+  StoreOrderStatus,
   SUPPORTED_LOCALES,
   UNIT_KINDS,
   UNIT_SYSTEM_PREFERENCES,
@@ -406,6 +408,15 @@ export interface ShoppingListEntriesDeletedPayload {
 }
 
 /**
+ * A list bound to an online store, or unbound. Not part of `ShoppingList`, which
+ * the offline mirror holds: ordering needs the server anyway, so the binding is
+ * read over REST (`GET .../stores`) and kept up to date by this event.
+ */
+export interface ShoppingListStorePayload extends ShoppingListStore {
+  householdId: string;
+}
+
+/**
  * Where a pull left off. Documents are ordered by when they last changed, with
  * the id breaking ties, so this pair names one document exactly and a client
  * asking again from it misses nothing and repeats at most that one.
@@ -730,4 +741,111 @@ export interface PushPayload {
 /** What `POST /push/test` answers: how many of this session's devices the push service took it for. */
 export interface PushTestResult {
   sent: number;
+}
+
+/*
+ * Ordering a shopping list from an online store. A list is bound to a store's
+ * provider; the order form maps each entry still to buy to one of the store's
+ * products, and the server sends the order the provider's way.
+ */
+
+/** A store this server can order from. */
+export interface StoreProviderInfo {
+  /** One of `STORE_PROVIDERS`, spelled as a string: a client may meet a code it does not know yet. */
+  code: string;
+  /** The store's own name, a brand: shown as it is. */
+  name: string;
+  /** ISO 4217: what every price of this store is in. */
+  currency: string;
+  /** The store's site, for the user to check an order there. */
+  homepage: string | null;
+}
+
+/** Which store a list is ordered from; `null` while it has none. */
+export interface ShoppingListStore {
+  listId: string;
+  provider: string | null;
+}
+
+/** `GET .../stores`: what this server can order from, and the lists bound to a store. */
+export interface StoreOverview {
+  providers: StoreProviderInfo[];
+  /** Only the lists that have a store. A provider the server no longer offers is still named here. */
+  lists: ShoppingListStore[];
+}
+
+/** One product of a store's catalog, as the store describes it. */
+export interface StoreProduct {
+  /** The store's own id: opaque, and only meaningful to its provider. */
+  id: string;
+  /** In the user's language where the store has it. */
+  name: string;
+  brand: string | null;
+  /** What one package holds, as the store words it: `900 ml`, `10 pcs`. */
+  packageSize: string | null;
+  /** Per package, in minor units of `currency` (kopiykas, cents): never a float. */
+  price: number;
+  currency: string;
+  imageUrl: string | null;
+  /** The product's page on the store's site. */
+  url: string | null;
+  /** In stock and sold: an order naming one that is not is refused. */
+  available: boolean;
+}
+
+/** One entry still to buy, as the order form starts it. */
+export interface StoreOrderDraftLine {
+  entryId: string;
+  itemId: string;
+  /** The item's name, as the household wrote it: what the store was searched for. */
+  itemName: string;
+  /** How many the list says to buy, in the item's own unit: the starting number of packages. */
+  quantity: number;
+  /** The suggested product, or `null` when the store had nothing to suggest. */
+  product: StoreProduct | null;
+  matchedBy: StoreMatch | null;
+  /** Other hits for the item's name, so the user can pick another without searching. */
+  alternatives: StoreProduct[];
+}
+
+/** `GET .../shopping-lists/:listId/order-draft`: the list's entries still to buy, each matched to a product. */
+export interface StoreOrderDraft {
+  provider: StoreProviderInfo;
+  lines: StoreOrderDraftLine[];
+}
+
+/** One product of an order, as the store priced it when the order was sent. */
+export interface StoreOrderLine {
+  entryId: string;
+  itemId: string;
+  productId: string;
+  name: string;
+  packageSize: string | null;
+  quantity: number;
+  /** Per package, in minor units. */
+  price: number;
+}
+
+/** An order sent to a store from a shopping list. */
+export interface StoreOrder {
+  /** Made by the client, so sending the same order again returns it instead of ordering twice. */
+  id: string;
+  householdId: string;
+  listId: string;
+  provider: string;
+  status: StoreOrderStatus;
+  /** The store's number for it, once placed. */
+  externalId: string | null;
+  /** Where the store shows it, if it does. */
+  externalUrl: string | null;
+  lines: StoreOrderLine[];
+  /** In minor units of `currency`: the lines' prices times their quantities. */
+  total: number;
+  currency: string;
+  /** Why it failed, in the store's or the server's words. */
+  failure: string | null;
+  /** Who sent it; `null` once their account is gone. */
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
 }

@@ -9,8 +9,10 @@ import {
   PackageCheck,
   RefreshCw,
   Share2,
+  ShoppingBag,
   ShoppingCart,
   SquarePen,
+  Store,
   WifiOff,
 } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
@@ -23,6 +25,9 @@ import { IconButton } from '../../ui/IconButton';
 import { Menu, type MenuItem } from '../../ui/Menu';
 import { SwipePager } from '../../ui/SwipePager';
 import { AssistantDialog } from '../assistant/AssistantDialog';
+import { OrderDialog } from '../order/OrderDialog';
+import { storeName } from '../order/storeName';
+import { StoreSheet } from '../order/StoreSheet';
 import { PageStatus } from '../shell/PageStatus';
 import { shareText, shoppingListText } from './shareList';
 import { ShoppingEntryRow } from './ShoppingEntryRow';
@@ -74,6 +79,8 @@ export const ShoppingPage = observer(function ShoppingPage(): ReactElement {
   const [editor, setEditor] = useState<EditorState>(EDITOR_CLOSED);
   const [isMarkingBought, setMarkingBought] = useState(false);
   const [isAssistantOpen, setAssistantOpen] = useState(false);
+  const [isStoreSheetOpen, setStoreSheetOpen] = useState(false);
+  const [isOrderOpen, setOrderOpen] = useState(false);
 
   if (pantry.household === null) {
     return pantry.loadState === 'failed' ? (
@@ -138,6 +145,14 @@ export const ShoppingPage = observer(function ShoppingPage(): ReactElement {
     else notices.error(failure);
   }
 
+  function openOrder(): void {
+    if (!pantry.isOnline) {
+      notices.info(messages.order.offline);
+      return;
+    }
+    setOrderOpen(true);
+  }
+
   const menuItems: MenuItem[] = [
     {
       key: 'edit-lists',
@@ -145,6 +160,17 @@ export const ShoppingPage = observer(function ShoppingPage(): ReactElement {
       icon: SquarePen,
       onSelect: () => openEditor(null),
     },
+    // Only where the server orders from some store, and for the list on screen.
+    ...(list !== undefined && pantry.storeProviders.length > 0
+      ? [
+          {
+            key: 'store',
+            label: messages.order.chooseStore,
+            icon: Store,
+            onSelect: () => setStoreSheetOpen(true),
+          },
+        ]
+      : []),
     {
       key: 'refresh',
       label: messages.shopping.refresh,
@@ -250,6 +276,8 @@ export const ShoppingPage = observer(function ShoppingPage(): ReactElement {
             {(candidate) => {
               const rows =
                 candidate.id === list.id ? { toBuy, inCart } : toBuyAndCart(shown(candidate));
+              // Each list's own store, so a swipe shows the next list as it will look.
+              const store = pantry.storeFor(candidate.id);
 
               return (
                 <div className="px-4 pb-6 md:px-8">
@@ -263,12 +291,23 @@ export const ShoppingPage = observer(function ShoppingPage(): ReactElement {
                   ) : (
                     <>
                       <h2 className="sr-only">{candidate.name}</h2>
-                      <p
-                        aria-live="polite"
-                        className="mb-3 flex min-h-11 items-center text-sm text-ink-muted"
-                      >
-                        {messages.shopping.toBuy(rows.toBuy.length)}
-                      </p>
+                      <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-2">
+                        <p aria-live="polite" className="text-sm text-ink-muted">
+                          {messages.shopping.toBuy(rows.toBuy.length)}
+                        </p>
+                        {store !== null && rows.toBuy.length > 0 && (
+                          <button
+                            type="button"
+                            aria-disabled={!pantry.isOnline || undefined}
+                            title={pantry.isOnline ? undefined : messages.order.offline}
+                            onClick={openOrder}
+                            className="focus-ring inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-accent-soft ps-3 pe-4 text-sm font-semibold text-accent transition-colors hover:bg-accent hover:text-on-accent aria-disabled:opacity-60"
+                          >
+                            <ShoppingBag aria-hidden="true" className="size-4" />
+                            {messages.order.orderFrom(storeName(store))}
+                          </button>
+                        )}
+                      </div>
                       {rows.toBuy.length > 0 && (
                         <ul className="flex flex-col gap-2">
                           {rows.toBuy.map((entry) => (
@@ -325,6 +364,11 @@ export const ShoppingPage = observer(function ShoppingPage(): ReactElement {
         onClose={() => setEditor(EDITOR_CLOSED)}
       />
       <AssistantDialog open={isAssistantOpen} onClose={() => setAssistantOpen(false)} />
+      <StoreSheet
+        list={isStoreSheetOpen ? (list ?? null) : null}
+        onClose={() => setStoreSheetOpen(false)}
+      />
+      <OrderDialog list={isOrderOpen ? (list ?? null) : null} onClose={() => setOrderOpen(false)} />
     </div>
   );
 });

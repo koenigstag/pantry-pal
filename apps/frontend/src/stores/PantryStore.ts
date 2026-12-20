@@ -14,6 +14,8 @@ import {
   MAX_SHOPPING_LISTS_PER_HOUSEHOLD,
   PANTRY_EVENT,
   QUANTITY_UNIT_KIND,
+  STORE_ORDER_ERROR,
+  STORE_ORDER_STATUS,
   withSubItems,
   type AssistantAction,
   type AssistantApplyResult,
@@ -36,6 +38,12 @@ import {
   type PushTestResult,
   type ShoppingList,
   type ShoppingListEntry,
+  type ShoppingListStorePayload,
+  type StoreOrder,
+  type StoreOrderDraft,
+  type StoreOverview,
+  type StoreProduct,
+  type StoreProviderInfo,
   type SubItem,
   type SubItemState,
   type SupportedLocale,
@@ -45,7 +53,9 @@ import {
 import type {
   ChangePasswordDto,
   CreatePantryItemDto,
+  PlaceStoreOrderDto,
   RegisterPushDeviceDto,
+  SetShoppingListStoreDto,
   UpdateMeDto,
   UpdatePantryItemDto,
   UpdateShoppingListEntryDto,
@@ -171,6 +181,40 @@ function assistantError(error: unknown): string {
   }
 }
 
+/**
+ * Why a store could not help. The server names a refusal by its `code`; a
+ * store's own refusal comes in the store's words, which are shown as they are.
+ */
+function storeError(error: unknown): string {
+  if (!(error instanceof ApiError)) return toMessage(error);
+
+  const t = messages.order.errors;
+  switch (error.code) {
+    case STORE_ORDER_ERROR.StoreChanged:
+      return t.storeChanged;
+    case STORE_ORDER_ERROR.ListChanged:
+      return t.listChanged;
+    case STORE_ORDER_ERROR.ProductUnavailable:
+      return t.unavailable;
+    case STORE_ORDER_ERROR.StoreRejected:
+      return t.rejected(error.message);
+    case STORE_ORDER_ERROR.StoreUnreachable:
+      return t.unreachable;
+    default:
+      return error.status === 429 ? t.tooMany : toMessage(error);
+  }
+}
+
+/**
+ * What sending an order came to. A refusal says whether the same order may be
+ * sent again as it is (`sameId`): only when no answer arrived, so the store may
+ * have it; a definite answer means a new attempt is a new order. Products the
+ * store no longer sells are named, for the form to mark.
+ */
+export type PlaceOrderResult =
+  | { ok: true; order: StoreOrder }
+  | { ok: false; error: string; sameId: boolean; unavailable: readonly string[] };
+
 const isActive = (item: PantryItem): boolean => item.status === ITEM_STATUS.Active;
 
 /** On the shelf with some left. Running out is leaving this state. */
@@ -234,6 +278,10 @@ export class PantryStore {
   categories: readonly Category[] = [];
   /** Whether the server has the text assistant: its entry points are hidden until it says so. */
   assistantEnabled = false;
+  /** The online stores the server orders from: ordering is hidden while there are none. */
+  storeProviders: readonly StoreProviderInfo[] = [];
+  /** Each list bound to a store, by id: served over REST, not held by the mirror. */
+  listStores: ReadonlyMap<string, string> = new Map();
   shoppingLists: readonly ShoppingList[] = [];
   shoppingEntries: readonly ShoppingListEntry[] = NO_ENTRIES;
   /** Items that are not active but are on a shopping list: never in `items` at the same time. */
@@ -310,6 +358,8 @@ export class PantryStore {
         shoppingEntries: observableRef,
         offShelfItems: observableRef,
         allItems: observableRef,
+        storeProviders: observableRef,
+        listStores: observableRef,
       },
       { autoBind: true },
     );
@@ -407,6 +457,14 @@ export class PantryStore {
   }
 
   /** The items on at least one shopping list. */
+  /** The store a list is ordered from, while the server still offers it. */
+  storeFor(listId: string): StoreProviderInfo | null {
+    const code = this.listStores.get(listId);
+    return code === undefined
+      ? null
+      : (this.storeProviders.find((provider) => provider.code === code) ?? null);
+  }
+
   get listedItemIds(): ReadonlySet<string> {
     return new Set(this.shoppingEntries.map((entry) => entry.itemId));
   }
@@ -441,6 +499,7 @@ export class PantryStore {
     this.socket.on(PANTRY_EVENT.HouseholdUpdated, this.handleHouseholdUpdated);
     this.socket.on(PANTRY_EVENT.HouseholdDeleted, this.handleHouseholdDeleted);
     this.socket.on(PANTRY_EVENT.MemberRemoved, this.handleMemberRemoved);
+    this.socket.on(PANTRY_EVENT.ShoppingListStoreChanged, this.handleListStoreChanged);
 
     this.socket.connect();
   }
@@ -455,6 +514,7 @@ export class PantryStore {
     this.socket.off(PANTRY_EVENT.HouseholdUpdated, this.handleHouseholdUpdated);
     this.socket.off(PANTRY_EVENT.HouseholdDeleted, this.handleHouseholdDeleted);
     this.socket.off(PANTRY_EVENT.MemberRemoved, this.handleMemberRemoved);
+    this.socket.off(PANTRY_EVENT.ShoppingListStoreChanged, this.handleListStoreChanged);
     this.socket.disconnect();
 
     void this.detachMirror()?.close();
@@ -495,6 +555,7 @@ export class PantryStore {
 
       await this.openMirror(user.id, household.id);
       this.applyBootstrap(user, household, units);
+      void this.refreshStores(household.id);
       // The account's language outranks this browser's copy of it — on a new
       // device, say. When they differ, the page reloads in the account's.
       switchLocale(user.locale);
@@ -524,6 +585,19 @@ export class PantryStore {
       this.applyAssistantStatus(await this.api.assistantStatus());
     } catch {
       // A server that predates the assistant has no such route: it stays hidden.
+    }
+  }
+
+  /**
+   * The stores the server orders from, and the household's lists bound to one.
+   * Offline or failing, they stay as they were: ordering needs the server anyway.
+   */
+  async refreshStores(householdId = this.householdId): Promise<void> {
+    if (householdId === null) return;
+    try {
+      this.applyStores(householdId, await this.api.storeOverview(householdId));
+    } catch {
+      // A server that predates ordering has no such route: ordering stays hidden.
     }
   }
 
@@ -980,6 +1054,118 @@ export class PantryStore {
     }
   }
 
+  /* ------------------------------------------------------ online stores */
+
+  /** Binds a list to a store, or with `null` to none, online. Returns the message to show, or `null`. */
+  async setListStore(listId: string, provider: string | null): Promise<string | null> {
+    const householdId = this.householdId;
+    if (householdId === null) return messages.errors.loadFailed;
+
+    try {
+      const saved = await this.api.setShoppingListStore(householdId, listId, {
+        // A code the server listed: it checks the code itself.
+        provider: provider as SetShoppingListStoreDto['provider'],
+      });
+      this.applyListStore(saved.listId, saved.provider);
+      return null;
+    } catch (error) {
+      return toMessage(error);
+    }
+  }
+
+  /**
+   * The order form for a list, online: each entry still to buy, matched to one
+   * of its store's products. This device's changes go up first, so the form
+   * holds what the list shows.
+   */
+  async orderDraft(listId: string): Promise<WriteResult<StoreOrderDraft>> {
+    const mirror = this.mirror;
+    const householdId = this.householdId;
+    if (mirror === null || householdId === null) {
+      return { ok: false, error: messages.errors.loadFailed };
+    }
+
+    try {
+      if (this.isOnline) await mirror.pushed(PUSH_WAIT_MS);
+      return { ok: true, value: await this.api.orderDraft(householdId, listId) };
+    } catch (error) {
+      if (error instanceof ApiError && error.code === STORE_ORDER_ERROR.StoreChanged) {
+        void this.refreshStores(householdId);
+      }
+      return { ok: false, error: storeError(error) };
+    }
+  }
+
+  /** A store's catalog, searched, online. */
+  async searchStore(provider: string, query: string): Promise<WriteResult<StoreProduct[]>> {
+    const householdId = this.householdId;
+    if (householdId === null) return { ok: false, error: messages.errors.loadFailed };
+
+    try {
+      return { ok: true, value: await this.api.searchStore(householdId, provider, query) };
+    } catch (error) {
+      return { ok: false, error: storeError(error) };
+    }
+  }
+
+  /** A list's orders, newest first, online. */
+  async listOrders(listId: string): Promise<WriteResult<StoreOrder[]>> {
+    const householdId = this.householdId;
+    if (householdId === null) return { ok: false, error: messages.errors.loadFailed };
+
+    try {
+      return { ok: true, value: await this.api.listOrders(householdId, listId) };
+    } catch (error) {
+      return { ok: false, error: storeError(error) };
+    }
+  }
+
+  /**
+   * Sends an order to the list's store, online. What it ordered is ticked off
+   * on the server, into the cart; the pull that follows brings that here.
+   *
+   * The same order sent again — after an answer lost on the way — comes back
+   * as it stands, so a retry never orders twice. One that had failed comes
+   * back failed, and a new attempt takes a new id.
+   */
+  async placeOrder(listId: string, dto: PlaceStoreOrderDto): Promise<PlaceOrderResult> {
+    const mirror = this.mirror;
+    const householdId = this.householdId;
+    if (mirror === null || householdId === null) {
+      return { ok: false, error: messages.errors.loadFailed, sameId: false, unavailable: [] };
+    }
+
+    try {
+      const order = await this.api.placeOrder(householdId, listId, dto);
+      mirror.reSync();
+      if (order.status === STORE_ORDER_STATUS.Failed) {
+        return {
+          ok: false,
+          error: messages.order.errors.rejected(order.failure ?? ''),
+          sameId: false,
+          unavailable: [],
+        };
+      }
+      return { ok: true, order };
+    } catch (error) {
+      if (!(error instanceof ApiError)) {
+        // No answer at all: the store may have the order, so the same one goes again.
+        return { ok: false, error: toMessage(error), sameId: true, unavailable: [] };
+      }
+      if (error.code === STORE_ORDER_ERROR.StoreChanged) void this.refreshStores(householdId);
+      const unavailable = error.body.productIds;
+      return {
+        ok: false,
+        error: storeError(error),
+        // A gateway in front of the server answering for it, with no code of ours.
+        sameId: error.code === undefined && error.status >= 502 && error.status <= 504,
+        unavailable: Array.isArray(unavailable)
+          ? unavailable.filter((id): id is string => typeof id === 'string')
+          : [],
+      };
+    }
+  }
+
   /* ------------------------------------------------- connected assistants */
 
   /** An assistant's request for access, as the consent page shows it. */
@@ -1349,6 +1535,24 @@ export class PantryStore {
     this.assistantEnabled = enabled;
   }
 
+  private applyStores(householdId: string, overview: StoreOverview): void {
+    // A household left meanwhile keeps nothing of this answer.
+    if (householdId !== (this.loadedHousehold?.id ?? this.householdId)) return;
+    this.storeProviders = overview.providers;
+    this.listStores = new Map(
+      overview.lists.flatMap(({ listId, provider }) =>
+        provider === null ? [] : [[listId, provider] as const],
+      ),
+    );
+  }
+
+  private applyListStore(listId: string, provider: string | null): void {
+    const next = new Map(this.listStores);
+    if (provider === null) next.delete(listId);
+    else next.set(listId, provider);
+    this.listStores = next;
+  }
+
   private failLoad(message: string): void {
     this.error = message;
     this.loadState = 'failed';
@@ -1398,6 +1602,7 @@ export class PantryStore {
     this.connection = 'online';
     // Whatever changed while the socket was down.
     this.changes.next();
+    void this.refreshStores();
   }
 
   private handleDisconnect(): void {
@@ -1419,6 +1624,13 @@ export class PantryStore {
   private handleHouseholdUpdated({ household }: HouseholdPayload): void {
     if (this.household === null || household.id !== this.household.id) return;
     this.household = { ...this.household, ...household };
+  }
+
+  /** Another member bound a list to a store, or unbound it: not something the mirror pulls. */
+  private handleListStoreChanged(payload: ShoppingListStorePayload): void {
+    if (payload.householdId === this.householdId) {
+      this.applyListStore(payload.listId, payload.provider);
+    }
   }
 
   /** The household shown is gone: start over with whichever one is left. */

@@ -358,6 +358,14 @@ export class PantryGateway
         });
         break;
 
+      case 'shopping-list.store-changed':
+        server.to(householdRoom(change.householdId)).emit(PANTRY_EVENT.ShoppingListStoreChanged, {
+          householdId: change.householdId,
+          listId: change.listId,
+          provider: change.provider,
+        });
+        break;
+
       case 'session.revoked':
         // Access tokens are checked only at the handshake, so a revoked session's
         // sockets would otherwise stay connected.

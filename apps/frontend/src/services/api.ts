@@ -22,6 +22,11 @@ import {
   type ShoppingListEntriesChange,
   type ShoppingListEntry,
   type ShoppingLists,
+  type ShoppingListStore,
+  type StoreOrder,
+  type StoreOrderDraft,
+  type StoreOverview,
+  type StoreProduct,
   type SyncCheckpoint,
   type SyncCollection,
   type SyncPullPayload,
@@ -38,6 +43,7 @@ import type {
   CreatePantryItemDto,
   CreateShoppingListDto,
   DevSignInDto,
+  PlaceStoreOrderDto,
   PutAwayShoppingListEntriesDto,
   RegisterPushDeviceDto,
   SignInDto,
@@ -45,6 +51,7 @@ import type {
   UpdateHouseholdDto,
   UpdateMeDto,
   UpdatePantryItemDto,
+  SetShoppingListStoreDto,
   UpdateShoppingListEntryDto,
   UpsertLocationsDto,
   UpsertShoppingListsDto,
@@ -200,6 +207,42 @@ export const pantryApi = {
     dto: PutAwayShoppingListEntriesDto,
   ): Promise<PantryItem[]> =>
     request<PantryItem[]>(`${shoppingList(householdId, listId)}/put-away`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+
+  /** The stores the server orders from, and which lists have one. */
+  storeOverview: (householdId: string): Promise<StoreOverview> =>
+    request<StoreOverview>(`${household(householdId)}/stores`),
+
+  /** Binds a list to a store, or with `null` to none. */
+  setShoppingListStore: (
+    householdId: string,
+    listId: string,
+    dto: SetShoppingListStoreDto,
+  ): Promise<ShoppingListStore> =>
+    request<ShoppingListStore>(`${shoppingList(householdId, listId)}/store`, {
+      method: 'PUT',
+      body: JSON.stringify(dto),
+    }),
+
+  /** A store's catalog, searched in the user's language. */
+  searchStore: (householdId: string, provider: string, query: string): Promise<StoreProduct[]> =>
+    request<StoreProduct[]>(
+      `${household(householdId)}/stores/${encodeURIComponent(provider)}/products?${new URLSearchParams({ q: query })}`,
+    ),
+
+  /** The order form: each entry still to buy, matched to one of the list's store's products. */
+  orderDraft: (householdId: string, listId: string): Promise<StoreOrderDraft> =>
+    request<StoreOrderDraft>(`${shoppingList(householdId, listId)}/order-draft`),
+
+  /** The list's orders, newest first. */
+  listOrders: (householdId: string, listId: string): Promise<StoreOrder[]> =>
+    request<StoreOrder[]>(`${shoppingList(householdId, listId)}/orders`),
+
+  /** Sends an order to the list's store; the same id sent again answers with that order. */
+  placeOrder: (householdId: string, listId: string, dto: PlaceStoreOrderDto): Promise<StoreOrder> =>
+    request<StoreOrder>(`${shoppingList(householdId, listId)}/orders`, {
       method: 'POST',
       body: JSON.stringify(dto),
     }),

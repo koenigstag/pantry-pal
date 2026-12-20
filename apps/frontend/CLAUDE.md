@@ -33,6 +33,7 @@ src/features/profile/      the account's details: fields shared by onboarding an
 src/features/shell/        AppShell (sidebar from md up, bottom tab bar below), PageStatus
 src/features/storage/      the Storage page: location tabs, search, sort, selection, cards, sheets
 src/features/shopping/     the Shopping page, the list picker, the lists editor, sharing as text
+src/features/order/        ordering a list from an online store: the store sheet, the order form, the product picker
 src/features/data/         the Data sheet: exporting a backup, importing one or another app's file
 src/features/assistant/    the text assistant's sheet: write, preview the proposed changes, apply
 src/features/connect/      MCP: the consent page an assistant elsewhere sends the user to; Profile's connections
@@ -563,6 +564,43 @@ lists.
   its messengers. Without it (Firefox on a desktop) the text is copied to the
   clipboard, and a notice says so. Only `text` is shared, since some apps paste a
   `title` too.
+
+### Ordering from a store
+
+A list can be bound to an online store and ordered from it
+(`src/features/order/`); the backend's `CLAUDE.md` (Ordering from online stores)
+has the providers and what the server does with an order.
+
+- **Shown only when the server orders from some store.** `PantryStore.refreshStores`
+  asks `GET .../stores` after the bootstrap and on every reconnect: the stores
+  offered (`storeProviders`) and which lists are bound to one (`listStores`).
+  The binding is not in the mirror's `ShoppingList`, so it arrives over REST,
+  and another member's change by its own socket event
+  (`ShoppingListStoreChanged`), applied directly.
+- **Online store** in the Shopping page's ⋮ menu opens `StoreSheet`: a choice per
+  store and No store, saved at once (`PantryStore.setListStore`).
+- **The Order button** sits beside "N to buy" on a bound list with something to
+  buy, named after the store (`storeName`: the demo store in the page's
+  language, a real store by its own name). Offline it explains itself instead.
+- **The order form** (`OrderDialog`, full screen) asks the server for the form,
+  first waiting briefly for this device's changes to reach it. A line per entry
+  still to buy: the item and how many the list says, the suggested product (with
+  "As last time" for one remembered), how many packages, Change, and a tick that
+  keeps it in the order; a line the store has nothing for offers Choose a
+  product. `ProductPickerSheet` shows the suggestion and the other hits, then
+  searches the store as the user types, once typing pauses. The total stays at
+  the foot of the form. State and maths live in `orderForm.ts`.
+- **Sending** (`PantryStore.placeOrder`) carries an id made when the form
+  opened. No answer at all keeps it, so sending again cannot order twice; a
+  definite refusal takes a new one. Products the store refused are marked on
+  their lines (`ApiError.body.productIds`), and the form will not send while a
+  kept line is marked. Placed, the form gives way to the store's number, and the
+  ordered entries arrive in the cart with the next pull: "Bought" puts them away
+  once they are delivered.
+- **Prices are minor units**, shown with `formatMoney`, which takes the
+  currency's own number of decimals from `Intl`.
+- The service worker keeps a store's catalog, the order form and the orders out
+  of its read cache: yesterday's prices are not the store's.
 
 ### The Data sheet
 
