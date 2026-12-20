@@ -792,6 +792,10 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
   never floats; totals are worked out from the store's prices at sending.
   Quantities are whole packages, at most `MAX_STORE_ORDER_QUANTITY`; products
   sold by weight wait for a store that has them.
+- **Orders are paid on delivery**, never online — the user's decision on
+  2026-12-20. A provider that checks out picks payment on receipt; a store whose
+  checkout takes only online payment (Zakaz.ua's Metro takes `card_online`
+  only) cannot be ordered from fully automatically.
 - **A provider is told the user's language and a deadline**
   (`StoreRequestContext`), and an order's display name, never an email.
 - **Rate limits** (`rate-limits.ts`): 60 searches and order forms a minute per

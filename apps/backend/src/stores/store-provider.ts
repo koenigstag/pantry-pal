@@ -64,7 +64,13 @@ export interface StoreProvider {
    */
   products(ids: readonly string[], context: StoreRequestContext): Promise<StoreProduct[]>;
 
-  /** Sends an order; resolves once the store took it. */
+  /**
+   * Sends an order; resolves once the store took it.
+   *
+   * Orders are paid on delivery, never online — the user's decision: a
+   * provider that checks out picks payment on receipt, and a store whose
+   * checkout takes only online payment cannot be ordered from this way.
+   */
   placeOrder(order: ProviderOrder, context: StoreRequestContext): Promise<ProviderOrderReceipt>;
 }
 
