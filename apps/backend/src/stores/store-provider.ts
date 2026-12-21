@@ -1,4 +1,20 @@
-import type { StoreProduct, StoreProviderCode, StoreProviderInfo } from '@pantry-pal/shared';
+import type {
+  STORE_ORDER_STATUS,
+  StoreProduct,
+  StoreProviderCode,
+  StoreProviderInfo,
+} from '@pantry-pal/shared';
+
+/**
+ * The user's own session at a store that orders into their account: opaque to
+ * everything but its provider, and stored encrypted (`SecretBox`). A provider
+ * that renews it — a cookie the store set or refreshed — replaces `data` and
+ * sets `changed`, and the service saves it.
+ */
+export interface StoreAccountSession {
+  data: unknown;
+  changed: boolean;
+}
 
 /** What every provider call is told about who it is for. */
 export interface StoreRequestContext {
@@ -6,6 +22,12 @@ export interface StoreRequestContext {
   locale: string;
   /** Cancels the call once it has taken too long; providers pass it on to `fetch`. */
   signal: AbortSignal;
+  /**
+   * The user's session at the store, where it orders into the user's own
+   * account and they linked it; `null` otherwise. Searching may use it, for the
+   * prices of the user's own branch; placing an order needs it.
+   */
+  account: StoreAccountSession | null;
 }
 
 /** One product of an order, as the store priced it a moment ago. */
@@ -31,10 +53,36 @@ export interface ProviderOrder {
 
 /** What a store answered when it took an order. */
 export interface ProviderOrderReceipt {
-  /** The store's number for the order. */
-  externalId: string;
-  /** Where the store shows it, if it does. */
+  /**
+   * `placed`: the store took the order. `in-cart`: it waits in the user's own
+   * cart at the store, for them to finish on the store's site.
+   */
+  status: typeof STORE_ORDER_STATUS.Placed | typeof STORE_ORDER_STATUS.InCart;
+  /** The store's number for the order, once it has one. */
+  externalId: string | null;
+  /** Where the store shows it — the order, or the cart to finish it in. */
   externalUrl: string | null;
+}
+
+/**
+ * Signing in to a store by phone, for a store that orders into the user's own
+ * account. The store texts a code; the user types it into the app. What
+ * happens between `start` and `confirm` is the provider's, kept by the service,
+ * encrypted, for `STORE_SIGN_IN_MINUTES`.
+ */
+export interface StoreSignIn {
+  /** Asks the store to text a code to `phone` (`+380…`). Answers with what `confirm` needs. */
+  start(phone: string, context: StoreRequestContext): Promise<{ pending: unknown }>;
+  /**
+   * Finishes the sign-in with the code from the SMS, and answers with the
+   * user's session at the store. A code the store does not take throws
+   * `StoreWrongCodeError`.
+   */
+  confirm(
+    pending: unknown,
+    code: string,
+    context: StoreRequestContext,
+  ): Promise<{ session: unknown }>;
 }
 
 /**
@@ -53,7 +101,10 @@ export interface ProviderOrderReceipt {
  */
 export interface StoreProvider {
   readonly code: StoreProviderCode;
+  /** `requiresAccount` exactly when the provider has `signIn`. */
   readonly info: StoreProviderInfo;
+  /** For a store that orders into the user's own account, which they link by signing in. */
+  readonly signIn?: StoreSignIn;
 
   /** The store's best matches for `query`, best first, at most `limit` of them. */
   search(query: string, limit: number, context: StoreRequestContext): Promise<StoreProduct[]>;
@@ -65,7 +116,9 @@ export interface StoreProvider {
   products(ids: readonly string[], context: StoreRequestContext): Promise<StoreProduct[]>;
 
   /**
-   * Sends an order; resolves once the store took it.
+   * Sends an order; resolves once the store took it, or holds it in the user's
+   * cart there. Where the store needs the user's account, a session missing or
+   * no longer signed in throws `StoreAccountRequiredError`.
    *
    * Orders are paid on delivery, never online — the user's decision: a
    * provider that checks out picks payment on receipt, and a store whose
@@ -82,4 +135,14 @@ export class StoreRejectedError extends Error {
 /** The store could not be reached, or did not answer in time. */
 export class StoreUnreachableError extends Error {
   override readonly name = 'StoreUnreachableError';
+}
+
+/** The store needs the user's own account, and the session is missing or no longer signed in. */
+export class StoreAccountRequiredError extends Error {
+  override readonly name = 'StoreAccountRequiredError';
+}
+
+/** The store did not take the code from its SMS. */
+export class StoreWrongCodeError extends Error {
+  override readonly name = 'StoreWrongCodeError';
 }

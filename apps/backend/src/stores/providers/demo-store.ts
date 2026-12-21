@@ -1,4 +1,9 @@
-import { localeLookupOrder, STORE_PROVIDER, type StoreProduct } from '@pantry-pal/shared';
+import {
+  localeLookupOrder,
+  STORE_ORDER_STATUS,
+  STORE_PROVIDER,
+  type StoreProduct,
+} from '@pantry-pal/shared';
 
 import { matchScore, wordsOf } from '../product-search';
 import type {
@@ -68,6 +73,7 @@ export class DemoStoreProvider implements StoreProvider {
     name: 'Demo store',
     currency: 'UAH',
     homepage: null,
+    requiresAccount: false,
   };
 
   search(query: string, limit: number, context: StoreRequestContext): Promise<StoreProduct[]> {
@@ -107,6 +113,7 @@ export class DemoStoreProvider implements StoreProvider {
   /** Taken at once, under a number made from ours, so a replay gets the same one. */
   placeOrder(order: ProviderOrder): Promise<ProviderOrderReceipt> {
     return Promise.resolve({
+      status: STORE_ORDER_STATUS.Placed,
       externalId: `DEMO-${order.id.slice(0, 8).toUpperCase()}`,
       externalUrl: null,
     });

@@ -121,6 +121,49 @@ export const storeOrders = pgTable(
   ],
 );
 
+/** Whether an account is linked, or a sign-in waits for the code from the store's SMS. */
+export const STORE_ACCOUNT_STATUSES = ['pending', 'linked'] as const;
+export type StoreAccountStatus = (typeof STORE_ACCOUNT_STATUSES)[number];
+
+/**
+ * A user's own account at a store that orders into it (ATB): one row per user
+ * and store. A sign-in starts as `pending`, holding what the store's sign-in
+ * needs to take the code from its SMS, and becomes `linked`, holding the
+ * store's session — cookies, as the store set them.
+ *
+ * `secret` is that state encrypted by the backend (AES-256-GCM under
+ * `STORE_SECRET_KEY`): whoever holds a session can order and see the account's
+ * orders at the store, so it never sits here in the clear. The phone itself is
+ * not kept; `label` shows it mostly hidden. The account is the user's, not the
+ * household's: it goes with the user.
+ */
+export const storeAccounts = pgTable(
+  'store_accounts',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    status: text('status').$type<StoreAccountStatus>().notNull(),
+    label: text('label').notNull(),
+    secret: text('secret').notNull(),
+    /** When a pending sign-in stops waiting for its code; null once linked. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    linkedAt: timestamp('linked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    primaryKey({ name: 'store_accounts_pk', columns: [t.userId, t.provider] }),
+    check('store_accounts_status_check', sql`status in (${inList(STORE_ACCOUNT_STATUSES)})`),
+    check('store_accounts_pending_expires', sql`(status = 'pending') = (expires_at is not null)`),
+  ],
+);
+
 export type StoreProductLinkRow = typeof storeProductLinks.$inferSelect;
+export type StoreAccountRow = typeof storeAccounts.$inferSelect;
 export type StoreOrderRow = typeof storeOrders.$inferSelect;
 export type NewStoreOrderRow = typeof storeOrders.$inferInsert;

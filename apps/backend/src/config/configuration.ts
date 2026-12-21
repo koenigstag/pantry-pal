@@ -70,6 +70,14 @@ export interface AppConfig {
      * outside production, and to none in it.
      */
     providers: StoreProviderCode[];
+    /**
+     * `STORE_SECRET_KEY`: the AES-256 key users' sessions at stores are
+     * encrypted with (`SecretBox`). Required in production where a store that
+     * signs in is offered; development generates one per process.
+     */
+    secretKey: Buffer;
+    /** Whether `secretKey` was generated for this process, because none was set. */
+    generatedSecretKey: boolean;
   };
 }
 
@@ -178,6 +186,38 @@ function toStoreProviders(value: string | undefined, nodeEnv: string): StoreProv
   return [...new Set(providers)];
 }
 
+/**
+ * The stores whose orders go into the user's own account there, which they link
+ * by signing in: their sessions need `STORE_SECRET_KEY`. Each is a provider
+ * with `signIn`.
+ */
+const SIGN_IN_STORES: readonly StoreProviderCode[] = [STORE_PROVIDER.Atb];
+
+const STORE_SECRET_KEY_BYTES = 32;
+
+/** `STORE_SECRET_KEY` as 32 bytes, or one generated for this process where that is allowed. */
+function toStoreSecretKey(
+  providers: readonly StoreProviderCode[],
+  nodeEnv: string,
+): { key: Buffer; generated: boolean } {
+  const configured = process.env.STORE_SECRET_KEY?.trim() || undefined;
+  if (configured === undefined) {
+    if (nodeEnv === 'production' && providers.some((code) => SIGN_IN_STORES.includes(code))) {
+      throw new Error(
+        `STORE_SECRET_KEY is required in production while STORE_PROVIDERS names a store that signs in (${SIGN_IN_STORES.join(', ')}).`,
+      );
+    }
+    return { key: randomBytes(STORE_SECRET_KEY_BYTES), generated: true };
+  }
+  const key = Buffer.from(configured, 'base64url');
+  if (key.length !== STORE_SECRET_KEY_BYTES || !/^[A-Za-z0-9_-]+$/.test(configured)) {
+    throw new Error(
+      `STORE_SECRET_KEY must be ${STORE_SECRET_KEY_BYTES} random bytes in base64url (43 characters).`,
+    );
+  }
+  return { key, generated: false };
+}
+
 function toBoolean(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined) return fallback;
   return ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase());
@@ -194,6 +234,12 @@ function toTrustProxy(value: string | undefined): boolean | number | string | un
   if (trimmed === undefined || trimmed === '') return undefined;
   if (trimmed === 'true' || trimmed === 'false') return trimmed === 'true';
   return /^\d+$/.test(trimmed) ? Number(trimmed) : trimmed;
+}
+
+function storesConfig(nodeEnv: string): AppConfig['stores'] {
+  const providers = toStoreProviders(process.env.STORE_PROVIDERS, nodeEnv);
+  const secret = toStoreSecretKey(providers, nodeEnv);
+  return { providers, secretKey: secret.key, generatedSecretKey: secret.generated };
 }
 
 /**
@@ -272,6 +318,6 @@ export function configuration(): AppConfig {
       model: process.env.ASSISTANT_MODEL?.trim() || DEFAULT_ASSISTANT_MODEL,
     },
     push: { vapid: toVapidDetails() },
-    stores: { providers: toStoreProviders(process.env.STORE_PROVIDERS, nodeEnv) },
+    stores: storesConfig(nodeEnv),
   };
 }

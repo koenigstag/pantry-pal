@@ -1069,6 +1069,20 @@ export interface StoreProviderInfo {
   currency: string;
   /** The store's site, for the user to check an order there. */
   homepage: string | null;
+  /**
+   * Orders go into the user's own account at the store, which they link first
+   * by signing in there (`StoreAccount`). The order then waits in their cart
+   * there for them to finish it (`STORE_ORDER_STATUS.InCart`).
+   */
+  requiresAccount: boolean;
+}
+
+/** An account at a store the caller linked, by signing in there through this server. */
+export interface StoreAccount {
+  provider: string;
+  /** How the user knows it: the phone, mostly hidden (`+380 •• ••• 45 67`). */
+  label: string;
+  linkedAt: string;
 }
 
 /** Which store a list is ordered from; `null` while it has none. */
@@ -1082,6 +1096,8 @@ export interface StoreOverview {
   providers: StoreProviderInfo[];
   /** Only the lists that have a store. A provider the server no longer offers is still named here. */
   lists: ShoppingListStore[];
+  /** The caller's own linked accounts, at the stores that need one. */
+  accounts: StoreAccount[];
 }
 
 /** One product of a store's catalog, as the store describes it. */

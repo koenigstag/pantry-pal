@@ -99,3 +99,31 @@ export const STORE_ORDERS = {
     },
   },
 };
+
+/**
+ * `@Throttle` options for starting a sign-in at a store, per account: each one
+ * makes the store text a code to a phone, which must not become a way to send
+ * someone SMS in bulk on this server's name.
+ */
+export const STORE_SIGN_INS = {
+  default: {
+    limit: 5,
+    ttl: 10 * MINUTE,
+    getTracker: (request: object): string => {
+      const { user, ip } = request as PantryRequest;
+      return user === undefined ? `address:${ip ?? 'unknown'}` : `store-sign-in:${user.id}`;
+    },
+  },
+};
+
+/** `@Throttle` options for the code from a store's SMS, per account: enough for a few typos, not for guessing. */
+export const STORE_SIGN_IN_CODES = {
+  default: {
+    limit: 10,
+    ttl: 10 * MINUTE,
+    getTracker: (request: object): string => {
+      const { user, ip } = request as PantryRequest;
+      return user === undefined ? `address:${ip ?? 'unknown'}` : `store-sign-in-code:${user.id}`;
+    },
+  },
+};

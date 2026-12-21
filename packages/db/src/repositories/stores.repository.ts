@@ -1,9 +1,11 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import type { Database } from '../client';
 import {
+  storeAccounts,
   storeOrders,
   storeProductLinks,
+  type StoreAccountRow,
   type NewStoreOrderRow,
   type StoreOrderRow,
   type StoreProductLinkRow,
@@ -120,5 +122,106 @@ export class StoreOrdersRepository {
       .where(and(eq(storeOrders.householdId, householdId), eq(storeOrders.listId, listId)))
       .orderBy(desc(storeOrders.createdAt), desc(storeOrders.id))
       .limit(limit);
+  }
+}
+
+/**
+ * Users' own accounts at stores (`store_accounts`). The secret is opaque here:
+ * the backend encrypts it before it arrives and decrypts it after.
+ */
+export class StoreAccountsRepository {
+  constructor(private readonly db: Database) {}
+
+  async find(userId: string, provider: string): Promise<StoreAccountRow | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(storeAccounts)
+      .where(and(eq(storeAccounts.userId, userId), eq(storeAccounts.provider, provider)))
+      .limit(1);
+
+    return row;
+  }
+
+  /** The user's linked accounts, by store. Pending sign-ins are left out. */
+  listLinked(userId: string): Promise<StoreAccountRow[]> {
+    return this.db
+      .select()
+      .from(storeAccounts)
+      .where(and(eq(storeAccounts.userId, userId), eq(storeAccounts.status, 'linked')))
+      .orderBy(asc(storeAccounts.provider));
+  }
+
+  /**
+   * A sign-in waiting for its code, in place of whatever the user had at that
+   * store: starting a sign-in again replaces the one before, and a linked
+   * account the user signs in to again is replaced once the code is taken.
+   */
+  async savePending(
+    userId: string,
+    provider: string,
+    { label, secret, expiresAt }: { label: string; secret: string; expiresAt: Date },
+  ): Promise<void> {
+    await this.db
+      .insert(storeAccounts)
+      .values({ userId, provider, status: 'pending', label, secret, expiresAt })
+      .onConflictDoUpdate({
+        target: [storeAccounts.userId, storeAccounts.provider],
+        set: {
+          status: 'pending',
+          label,
+          secret,
+          expiresAt,
+          linkedAt: null,
+          updatedAt: sql`now()`,
+        },
+      });
+  }
+
+  /** The account linked: the store's session, encrypted. */
+  async saveLinked(
+    userId: string,
+    provider: string,
+    { label, secret }: { label: string; secret: string },
+  ): Promise<StoreAccountRow> {
+    const [row] = await this.db
+      .insert(storeAccounts)
+      .values({ userId, provider, status: 'linked', label, secret, linkedAt: sql`now()` })
+      .onConflictDoUpdate({
+        target: [storeAccounts.userId, storeAccounts.provider],
+        set: {
+          status: 'linked',
+          label,
+          secret,
+          expiresAt: null,
+          linkedAt: sql`now()`,
+          updatedAt: sql`now()`,
+        },
+      })
+      .returning();
+    if (row === undefined) throw new Error('Upsert returned no row');
+    return row;
+  }
+
+  /** The session as the store left it after a call: cookies it set or renewed. Linked accounts only. */
+  async updateSecret(userId: string, provider: string, secret: string): Promise<void> {
+    await this.db
+      .update(storeAccounts)
+      .set({ secret })
+      .where(
+        and(
+          eq(storeAccounts.userId, userId),
+          eq(storeAccounts.provider, provider),
+          eq(storeAccounts.status, 'linked'),
+        ),
+      );
+  }
+
+  /** Forgets the account, or a sign-in in progress. Returns whether there was one. */
+  async delete(userId: string, provider: string): Promise<boolean> {
+    const rows = await this.db
+      .delete(storeAccounts)
+      .where(and(eq(storeAccounts.userId, userId), eq(storeAccounts.provider, provider)))
+      .returning({ provider: storeAccounts.provider });
+    return rows.length > 0;
   }
 }

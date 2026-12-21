@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 
 import { HouseholdsModule } from '../households/households.module';
 import { ShoppingListsModule } from '../shopping-lists/shopping-lists.module';
+import { SecretBox } from './secret-box';
+import { StoreAccountsController } from './store-accounts.controller';
 import { StoreProviders } from './store-providers';
 import { StoresController } from './stores.controller';
 import { StoresService } from './stores.service';
@@ -13,7 +15,7 @@ import { StoresService } from './stores.service';
  */
 @Module({
   imports: [HouseholdsModule, ShoppingListsModule],
-  controllers: [StoresController],
-  providers: [StoreProviders, StoresService],
+  controllers: [StoresController, StoreAccountsController],
+  providers: [StoreProviders, SecretBox, StoresService],
 })
 export class StoresModule {}

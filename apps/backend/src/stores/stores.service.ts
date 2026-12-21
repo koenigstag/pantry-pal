@@ -13,20 +13,26 @@ import {
   ItemsRepository,
   ShoppingListEntriesRepository,
   ShoppingListsRepository,
+  StoreAccountsRepository,
   StoreOrdersRepository,
   StoreProductLinksRepository,
   Transactional,
   type ShoppingListRow,
+  type StoreAccountRow,
   type StoreOrderLineRecord,
 } from '@pantry-pal/db';
 import {
   MAX_STORE_SEARCH_RESULTS,
+  STORE_ACCOUNT_ERROR,
   STORE_ALTERNATIVES,
   STORE_MATCH,
   STORE_ORDER_ERROR,
   STORE_ORDER_HISTORY,
   STORE_ORDER_STATUS,
+  STORE_SIGN_IN_MINUTES,
   type ShoppingListStore,
+  type StoreAccount,
+  type StoreAccountErrorCode,
   type StoreOrder,
   type StoreOrderDraft,
   type StoreOrderDraftLine,
@@ -34,24 +40,40 @@ import {
   type StoreOverview,
   type StoreProduct,
 } from '@pantry-pal/shared';
-import type { PlaceStoreOrderDto, SetShoppingListStoreDto } from '@pantry-pal/shared/dto';
+import type {
+  ConfirmStoreSignInDto,
+  PlaceStoreOrderDto,
+  SetShoppingListStoreDto,
+  StartStoreSignInDto,
+} from '@pantry-pal/shared/dto';
 
 import type { AuthenticatedUser, Membership } from '../common/request-context';
 import { ChangeFeed } from '../realtime/change-feed';
 import { ShoppingListsService } from '../shopping-lists/shopping-lists.service';
+import { rankHits } from './product-search';
+import { SecretBox } from './secret-box';
 import {
+  StoreAccountRequiredError,
   StoreRejectedError,
   StoreUnreachableError,
+  StoreWrongCodeError,
   type ProviderOrderReceipt,
+  type StoreAccountSession,
   type StoreProvider,
   type StoreRequestContext,
+  type StoreSignIn,
 } from './store-provider';
 import { StoreProviders } from './store-providers';
 import { toStoreOrder } from './store.mapper';
 
 /** How long a search or a price check may take before the store counts as unreachable. */
 const LOOKUP_TIMEOUT_MS = 15_000;
-/** How long a store may take to take an order. */
+/**
+ * How long the order form may take: a search per entry, and a store read
+ * through its pages (ATB) takes a second or two for each.
+ */
+const DRAFT_TIMEOUT_MS = 45_000;
+/** How long a store may take to take an order, or to sign in. */
 const ORDER_TIMEOUT_MS = 30_000;
 /** How many of a store's searches an order form runs at once: one per entry, so a few at a time. */
 const DRAFT_SEARCH_CONCURRENCY = 4;
@@ -59,11 +81,35 @@ const DRAFT_SEARCH_CONCURRENCY = 4;
 /** A refusal whose `code` the client words itself; the message is for everyone else. */
 function refusal(
   status: HttpStatus,
-  code: StoreOrderErrorCode,
+  code: StoreOrderErrorCode | StoreAccountErrorCode,
   message: string,
   extra: Record<string, unknown> = {},
-): { statusCode: HttpStatus; message: string; code: StoreOrderErrorCode } {
+): { statusCode: HttpStatus; message: string; code: string } {
   return { statusCode: status, message, code, ...extra };
+}
+
+/** `+380671234567` as an account's label: enough for its owner to know it, `+380 •• ••• 45 67`. */
+export function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return `+${digits.slice(0, 3)} •• ••• ${digits.slice(-4, -2)} ${digits.slice(-2)}`;
+}
+
+function toStoreAccount(row: StoreAccountRow): StoreAccount {
+  return {
+    provider: row.provider,
+    label: row.label,
+    linkedAt: (row.linkedAt ?? row.updatedAt).toISOString(),
+  };
+}
+
+/** Whether an answer says the store needs the user to sign in to their account there again. */
+function needsAccount(error: unknown): boolean {
+  if (!(error instanceof HttpException)) return false;
+  const response = error.getResponse();
+  return (
+    typeof response === 'object' &&
+    (response as { code?: unknown }).code === STORE_ORDER_ERROR.AccountRequired
+  );
 }
 
 /** `fn` over every value, at most `limit` at a time, keeping their order. */
@@ -97,6 +143,15 @@ async function mapConcurrently<T, R>(
  * none of this goes through the offline mirror: the binding is served over
  * REST and announced by its own socket event, and an order ticks off what it
  * ordered through `ShoppingListsService`, which the mirror then pulls.
+ *
+ * **Accounts at stores.** A store that orders into the user's own account
+ * (`StoreProvider.signIn`, ATB) is linked per user, by signing in there through
+ * the server: the store texts a code, the user types it in. What the sign-in
+ * holds meanwhile, and the session after, are sealed by `SecretBox` into
+ * `store_accounts`. Every call to such a store carries the caller's session,
+ * and cookies the store renews are sealed and saved again after it. Ordering
+ * needs one (409 `account-required`), and a store that has signed it out
+ * forgets it, so the user signs in again.
  */
 @Injectable()
 export class StoresService {
@@ -109,17 +164,96 @@ export class StoresService {
     private readonly items: ItemsRepository,
     private readonly links: StoreProductLinksRepository,
     private readonly orders: StoreOrdersRepository,
+    private readonly accounts: StoreAccountsRepository,
+    private readonly box: SecretBox,
     private readonly shopping: ShoppingListsService,
     private readonly changes: ChangeFeed,
   ) {}
 
-  /** What this server orders from, and which of the household's lists have a store. */
+  /**
+   * What this server orders from, which of the household's lists have a store,
+   * and the caller's own accounts at the stores that need one.
+   */
   async overview(membership: Membership): Promise<StoreOverview> {
     const bound = await this.lists.withStores(membership.householdId);
     return {
       providers: this.providers.list().map((provider) => provider.info),
       lists: bound.map((row) => ({ listId: row.id, provider: row.storeProvider })),
+      accounts: await this.accountsOf(membership.userId),
     };
+  }
+
+  /** The user's linked accounts, at the stores this server still offers. */
+  async accountsOf(userId: string): Promise<StoreAccount[]> {
+    const rows = await this.accounts.listLinked(userId);
+    return rows
+      .filter((row) => this.providers.get(row.provider)?.signIn !== undefined)
+      .map(toStoreAccount);
+  }
+
+  /**
+   * Starts linking the user's account at a store: the store texts a code to
+   * the phone. What the store's sign-in holds until the code comes is kept,
+   * sealed, for `STORE_SIGN_IN_MINUTES`; starting again replaces it.
+   */
+  async startSignIn(
+    user: AuthenticatedUser,
+    providerCode: string,
+    dto: StartStoreSignInDto,
+  ): Promise<void> {
+    const { provider, signIn } = this.signInProvider(providerCode);
+    const { pending } = await this.call(ORDER_TIMEOUT_MS, user, null, (context) =>
+      signIn.start(dto.phone, context),
+    );
+    await this.accounts.savePending(user.id, provider.code, {
+      label: maskPhone(dto.phone),
+      secret: this.box.seal(pending),
+      expiresAt: new Date(Date.now() + STORE_SIGN_IN_MINUTES * 60_000),
+    });
+  }
+
+  /**
+   * Finishes linking with the code from the store's SMS: the session the store
+   * answers with replaces whatever the user had there. A wrong code is a 400
+   * `wrong-code`, and the sign-in still waits; none waiting is a 409
+   * `sign-in-expired`.
+   */
+  async confirmSignIn(
+    user: AuthenticatedUser,
+    providerCode: string,
+    dto: ConfirmStoreSignInDto,
+  ): Promise<StoreAccount> {
+    const { provider, signIn } = this.signInProvider(providerCode);
+    const row = await this.accounts.find(user.id, provider.code);
+    const waiting =
+      row !== undefined &&
+      row.status === 'pending' &&
+      row.expiresAt !== null &&
+      row.expiresAt.getTime() > Date.now();
+    const pending = waiting ? this.box.open(row.secret) : undefined;
+    if (row === undefined || pending === undefined) {
+      throw new ConflictException(
+        refusal(
+          HttpStatus.CONFLICT,
+          STORE_ACCOUNT_ERROR.SignInExpired,
+          'No sign-in is waiting for a code. Start it again.',
+        ),
+      );
+    }
+
+    const { session } = await this.call(ORDER_TIMEOUT_MS, user, null, (context) =>
+      signIn.confirm(pending, dto.code, context),
+    );
+    const saved = await this.accounts.saveLinked(user.id, provider.code, {
+      label: row.label,
+      secret: this.box.seal(session),
+    });
+    return toStoreAccount(saved);
+  }
+
+  /** Forgets the user's account at a store, and any sign-in in progress there. */
+  async unlink(user: AuthenticatedUser, providerCode: string): Promise<void> {
+    await this.accounts.delete(user.id, providerCode);
   }
 
   /** Binds a list to a store this server offers, or unbinds it. Archived lists too: it is a setting. */
@@ -158,17 +292,19 @@ export class StoresService {
     const provider = this.providers.get(providerCode);
     if (provider === undefined) throw new NotFoundException('This server does not order there');
 
-    return this.call(LOOKUP_TIMEOUT_MS, user, (context) =>
-      provider.search(query, MAX_STORE_SEARCH_RESULTS, context),
+    return this.withSession(user, provider, (account) =>
+      this.call(LOOKUP_TIMEOUT_MS, user, account, (context) =>
+        provider.search(query, MAX_STORE_SEARCH_RESULTS, context),
+      ),
     );
   }
 
   /**
    * The order form: each entry still to buy, in the order it was added, with a
    * product to suggest — what the item was ordered as last time at this store
-   * if it is still sold, else the store's best hit for the item's name — and a
-   * few other hits. An entry the store has nothing for comes without a product,
-   * for the user to search.
+   * if it is still sold, else the store's best hit for the item's name that
+   * shares a word with it — and a few other hits. An entry the store has
+   * nothing alike for comes without a product, for the user to pick or search.
    */
   async draft(
     membership: Membership,
@@ -190,7 +326,20 @@ export class StoresService {
       ]),
     );
 
-    return this.call(LOOKUP_TIMEOUT_MS, user, async (context) => {
+    return this.withSession(user, provider, (account) =>
+      this.draftLines(user, provider, account, entries, items, links),
+    );
+  }
+
+  private draftLines(
+    user: AuthenticatedUser,
+    provider: StoreProvider,
+    account: StoreAccountSession | null,
+    entries: readonly { id: string; itemId: string; quantity: number }[],
+    items: ReadonlyMap<string, { id: string; name: string }>,
+    links: ReadonlyMap<string, string>,
+  ): Promise<StoreOrderDraft> {
+    return this.call(DRAFT_TIMEOUT_MS, user, account, async (context) => {
       const remembered = new Map(
         (await provider.products([...new Set(links.values())], context)).map((product) => [
           product.id,
@@ -207,13 +356,24 @@ export class StoresService {
         DRAFT_SEARCH_CONCURRENCY,
         async ({ entry, item }): Promise<StoreOrderDraftLine> => {
           const linked = remembered.get(links.get(item.id) ?? '');
-          const hits = await provider.search(item.name, STORE_ALTERNATIVES + 1, context);
+          // A whole page of hits, ranked here: a store's own search may answer with
+          // anything rather than nothing (ATB found a mirror for "Rice") and rank
+          // condensed milk above milk, so only a hit sharing a word with the item's
+          // name is suggested on its own, the plainest first.
+          const ranked = rankHits(
+            item.name,
+            (await provider.search(item.name, MAX_STORE_SEARCH_RESULTS, context)).filter(
+              (hit) => hit.id !== linked?.id,
+            ),
+          );
+          const product =
+            (linked?.available === true ? linked : undefined) ??
+            ranked.find(({ hit, likeness }) => hit.available && likeness > 0)?.hit ??
+            null;
           const candidates = [
             ...(linked === undefined ? [] : [linked]),
-            ...hits.filter((hit) => hit.id !== linked?.id),
+            ...ranked.map(({ hit }) => hit),
           ];
-          const product = candidates.find((candidate) => candidate.available) ?? null;
-
           return {
             entryId: entry.id,
             itemId: item.id,
@@ -286,6 +446,18 @@ export class StoresService {
     }
     const { provider } = this.orderableList(list);
 
+    // A store that orders into the user's own account needs it linked: say so before anything is sent.
+    const account = provider.signIn === undefined ? null : await this.session(userId, provider);
+    if (provider.signIn !== undefined && account === null) {
+      throw new ConflictException(
+        refusal(
+          HttpStatus.CONFLICT,
+          STORE_ORDER_ERROR.AccountRequired,
+          `Sign in to your account at ${provider.info.name} first.`,
+        ),
+      );
+    }
+
     const found = new Map(
       (
         await this.entries.findMany(
@@ -309,7 +481,7 @@ export class StoresService {
       );
     }
 
-    const lines = await this.call(LOOKUP_TIMEOUT_MS, user, async (context) => {
+    const lines = await this.call(LOOKUP_TIMEOUT_MS, user, account, async (context) => {
       const products = new Map(
         (
           await provider.products([...new Set(dto.lines.map((line) => line.productId))], context)
@@ -368,7 +540,7 @@ export class StoresService {
 
     let receipt: ProviderOrderReceipt;
     try {
-      receipt = await this.call(ORDER_TIMEOUT_MS, user, (context) =>
+      receipt = await this.call(ORDER_TIMEOUT_MS, user, account, (context) =>
         provider.placeOrder(
           {
             id: dto.id,
@@ -388,7 +560,11 @@ export class StoresService {
         // A store's own words, or none: an internal error's message is not for members to read.
         failure: error instanceof HttpException ? error.message : 'The order could not be sent',
       });
+      // Signed out at the store: forget the session, so the user is asked to sign in again.
+      if (needsAccount(error)) await this.accounts.delete(userId, provider.code);
       throw error;
+    } finally {
+      await this.saveSession(userId, provider, account);
     }
 
     try {
@@ -416,7 +592,7 @@ export class StoresService {
     const { householdId } = membership;
 
     const row = await this.orders.settle(householdId, id, {
-      status: STORE_ORDER_STATUS.Placed,
+      status: receipt.status,
       externalId: receipt.externalId,
       externalUrl: receipt.externalUrl,
       failure: null,
@@ -462,6 +638,53 @@ export class StoresService {
     return { provider };
   }
 
+  /** A store this server offers that signs in; 404 for any other. */
+  private signInProvider(code: string): { provider: StoreProvider; signIn: StoreSignIn } {
+    const provider = this.providers.get(code);
+    if (provider?.signIn === undefined) {
+      throw new NotFoundException('This server does not sign in to that store');
+    }
+    return { provider, signIn: provider.signIn };
+  }
+
+  /**
+   * The user's session at a store that orders into their account, for the
+   * length of `run`, saved again if the store renewed it. Other stores get none.
+   */
+  private async withSession<T>(
+    user: AuthenticatedUser,
+    provider: StoreProvider,
+    run: (account: StoreAccountSession | null) => Promise<T>,
+  ): Promise<T> {
+    const account = provider.signIn === undefined ? null : await this.session(user.id, provider);
+    try {
+      return await run(account);
+    } finally {
+      await this.saveSession(user.id, provider, account);
+    }
+  }
+
+  /** The user's linked session at the store, or `null`: none, pending, or sealed under another key. */
+  private async session(
+    userId: string,
+    provider: StoreProvider,
+  ): Promise<StoreAccountSession | null> {
+    const row = await this.accounts.find(userId, provider.code);
+    if (row?.status !== 'linked') return null;
+    const data = this.box.open(row.secret);
+    return data === undefined ? null : { data, changed: false };
+  }
+
+  private async saveSession(
+    userId: string,
+    provider: StoreProvider,
+    account: StoreAccountSession | null,
+  ): Promise<void> {
+    if (account?.changed !== true) return;
+    await this.accounts.updateSecret(userId, provider.code, this.box.seal(account.data));
+    account.changed = false;
+  }
+
   private async findList(householdId: string, listId: string): Promise<ShoppingListRow> {
     const list = await this.lists.findById(householdId, listId);
     if (list === undefined) throw new NotFoundException('Shopping list not found');
@@ -469,14 +692,17 @@ export class StoresService {
   }
 
   /**
-   * Runs provider calls with a deadline, in the user's language, and turns a
-   * store's failures into answers: a refusal is a 502 (`store-rejected`), a
-   * store out of reach or too slow a 503 (`store-unreachable`). The deadline
-   * holds even for a provider that ignores the signal.
+   * Runs provider calls with a deadline, in the user's language and with their
+   * session at the store, and turns a store's failures into answers: a refusal
+   * is a 502 (`store-rejected`), a store out of reach or too slow a 503
+   * (`store-unreachable`), a session it signed out a 409 (`account-required`)
+   * and a wrong code a 400 (`wrong-code`). The deadline holds even for a
+   * provider that ignores the signal.
    */
   private async call<T>(
     timeoutMs: number,
     user: AuthenticatedUser,
+    account: StoreAccountSession | null,
     run: (context: StoreRequestContext) => Promise<T>,
   ): Promise<T> {
     const signal = AbortSignal.timeout(timeoutMs);
@@ -489,8 +715,20 @@ export class StoresService {
     });
 
     try {
-      return await Promise.race([run({ locale: user.locale, signal }), deadline]);
+      return await Promise.race([run({ locale: user.locale, signal, account }), deadline]);
     } catch (error) {
+      if (error instanceof StoreAccountRequiredError) {
+        throw new ConflictException(
+          refusal(HttpStatus.CONFLICT, STORE_ORDER_ERROR.AccountRequired, error.message),
+          { cause: error },
+        );
+      }
+      if (error instanceof StoreWrongCodeError) {
+        throw new BadRequestException(
+          refusal(HttpStatus.BAD_REQUEST, STORE_ACCOUNT_ERROR.WrongCode, error.message),
+          { cause: error },
+        );
+      }
       if (error instanceof StoreRejectedError) {
         throw new BadGatewayException(
           refusal(HttpStatus.BAD_GATEWAY, STORE_ORDER_ERROR.StoreRejected, error.message),

@@ -10,6 +10,7 @@ import {
   IsString,
   IsUUID,
   Length,
+  Matches,
   Max,
   ValidateNested,
 } from 'class-validator';
@@ -21,6 +22,8 @@ import {
   MAX_STORE_PRODUCT_ID_LENGTH,
   MAX_STORE_QUERY_LENGTH,
   STORE_PROVIDERS,
+  STORE_SIGN_IN_CODE_PATTERN,
+  UA_PHONE_PATTERN,
   type StoreProviderCode,
 } from '../constants';
 import { IsNullable, IsOmittable, Trim } from './decorators';
@@ -102,4 +105,20 @@ export class PlaceStoreOrderDto {
   @IsString()
   @Length(0, MAX_STORE_ORDER_COMMENT_LENGTH)
   comment?: string;
+}
+
+/** Starts linking the caller's account at a store that signs in by phone: the store texts a code. */
+export class StartStoreSignInDto {
+  @Trim()
+  @IsString()
+  @Matches(UA_PHONE_PATTERN, { message: 'phone must be +380 and nine digits' })
+  phone!: string;
+}
+
+/** The code from the store's SMS, which finishes linking the account. */
+export class ConfirmStoreSignInDto {
+  @Trim()
+  @IsString()
+  @Matches(STORE_SIGN_IN_CODE_PATTERN, { message: 'code must be the digits from the SMS' })
+  code!: string;
 }

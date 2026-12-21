@@ -533,6 +533,12 @@ export const MAX_INGREDIENT_LOOKUP_IDS = 200;
 export const STORE_PROVIDER = {
   /** A built-in store with a small catalog, which accepts every order: for trying the flow out. */
   Demo: 'demo',
+  /**
+   * ATB (atbmarket.com), through its own website: the catalog as its pages show
+   * it, and an order put into the user's own ATB cart, which they link by
+   * signing in with their phone.
+   */
+  Atb: 'atb',
 } as const;
 export type StoreProviderCode = (typeof STORE_PROVIDER)[keyof typeof STORE_PROVIDER];
 export const STORE_PROVIDERS = Object.values(STORE_PROVIDER);
@@ -545,6 +551,12 @@ export const STORE_ORDER_STATUS = {
   Placed: 'placed',
   /** The store turned it down, or could not be reached; `StoreOrder.failure` says why. */
   Failed: 'failed',
+  /**
+   * In the user's own cart at the store, which takes the order once they
+   * finish it on its site (`StoreOrder.externalUrl`): delivery, and payment on
+   * receipt.
+   */
+  InCart: 'in-cart',
 } as const;
 export type StoreOrderStatus = (typeof STORE_ORDER_STATUS)[keyof typeof STORE_ORDER_STATUS];
 export const STORE_ORDER_STATUSES = Object.values(STORE_ORDER_STATUS);
@@ -561,6 +573,8 @@ export const STORE_ORDER_ERROR = {
   StoreRejected: 'store-rejected',
   /** The store could not be reached, or did not answer in time. */
   StoreUnreachable: 'store-unreachable',
+  /** The store orders into the user's own account there, which is not linked, or whose sign-in ran out. */
+  AccountRequired: 'account-required',
 } as const;
 export type StoreOrderErrorCode = (typeof STORE_ORDER_ERROR)[keyof typeof STORE_ORDER_ERROR];
 
@@ -583,7 +597,27 @@ export const STORE_ALTERNATIVES = 5;
 export const MAX_STORE_ORDER_QUANTITY = 99;
 /** The longest note an order carries to the store. */
 export const MAX_STORE_ORDER_COMMENT_LENGTH = 500;
-/** The longest product id a store's catalog may use: theirs, so only its length is checked. */
-export const MAX_STORE_PRODUCT_ID_LENGTH = 100;
+/** The longest product id a store's catalog may use: theirs, so only its length is checked. ATB's are page slugs. */
+export const MAX_STORE_PRODUCT_ID_LENGTH = 200;
 /** How many of a list's orders `GET .../orders` answers with, newest first. */
 export const STORE_ORDER_HISTORY = 20;
+
+/**
+ * Why linking an account at a store failed: the `code` of its 4xx. A store
+ * that refuses the phone, or cannot be reached, answers with
+ * `STORE_ORDER_ERROR`'s codes.
+ */
+export const STORE_ACCOUNT_ERROR = {
+  /** The store did not take the code from its SMS. */
+  WrongCode: 'wrong-code',
+  /** No sign-in is waiting for a code: never started, finished, or past `STORE_SIGN_IN_MINUTES`. */
+  SignInExpired: 'sign-in-expired',
+} as const;
+export type StoreAccountErrorCode = (typeof STORE_ACCOUNT_ERROR)[keyof typeof STORE_ACCOUNT_ERROR];
+
+/** How long a sign-in at a store waits for the code from its SMS. */
+export const STORE_SIGN_IN_MINUTES = 10;
+/** A Ukrainian mobile number, as stores that sign in by phone take it: `+380` and nine digits. */
+export const UA_PHONE_PATTERN = /^\+380\d{9}$/;
+/** A code from a store's SMS: digits only. */
+export const STORE_SIGN_IN_CODE_PATTERN = /^\d{4,8}$/;

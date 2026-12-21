@@ -23,6 +23,7 @@ export type {
   RefreshTokenRow,
   ShoppingListEntryRow,
   ShoppingListRow,
+  StoreAccountRow,
   StoreOrderLineRecord,
   StoreOrderRow,
   StoreProductLinkRow,

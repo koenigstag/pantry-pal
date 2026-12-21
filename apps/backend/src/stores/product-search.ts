@@ -11,8 +11,10 @@
  * shares four letters with молока, but its own ending is three letters long.
  */
 
-/** Words worth matching on: letters, or digits, never shorter than this. */
+/** Words worth matching on, never shorter than this; numbers count whatever their length. */
 const MIN_WORD_LENGTH = 2;
+
+const isNumber = (word: string): boolean => /^\p{N}+(?:\.\p{N}+)?$/u.test(word);
 /** A shared beginning at least this long is needed before an ending may differ. */
 const MIN_STEM_LENGTH = 3;
 /** How many letters at the end of a word an inflection may change. */
@@ -30,17 +32,16 @@ const NUMBER_WEIGHT = 0.25;
 const ALIAS_WEIGHT = 0.9;
 
 /**
- * The words of a text, lowercased, without accents or punctuation: "Crème
- * fraîche 15 %" becomes `creme`, `fraiche`, `15`. `й` loses its breve the
- * same way on both sides, and `ё` becomes `е`, as most people type it.
+ * The words of a text, lowercased, without accents or punctuation, and its
+ * numbers whole: "Crème fraîche 15 %" becomes `creme`, `fraiche`, `15`, and
+ * "Молоко 2,5%" `молоко`, `2.5`. `й` loses its breve the same way on both
+ * sides, and `ё` becomes `е`, as most people type it.
  */
 export function wordsOf(text: string): string[] {
-  return text
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => word.length >= MIN_WORD_LENGTH);
+  const folded = text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
+  return (folded.match(/\p{N}+(?:[.,]\p{N}+)?|\p{L}+/gu) ?? [])
+    .map((word) => word.replace(',', '.'))
+    .filter((word) => isNumber(word) || word.length >= MIN_WORD_LENGTH);
 }
 
 function commonPrefixLength(a: string, b: string): number {
@@ -63,8 +64,6 @@ function wordScore(query: string, word: string): number {
   const longer = Math.max(query.length, word.length);
   return shared >= MIN_STEM_LENGTH && shared >= longer - MAX_ENDING_LENGTH ? STEM : 0;
 }
-
-const isNumber = (word: string): boolean => /^\p{N}+$/u.test(word);
 
 /**
  * How well a query matches a product's names, and the other words it is known
@@ -91,4 +90,29 @@ export function matchScore(
   }
 
   return byName === 0 ? 0 : byName + byNumber;
+}
+
+/**
+ * A store's hits for an item's name, in the order to offer them: most words in
+ * common first, then the plainer name — fewer other words, so milk comes before
+ * condensed milk with cocoa — then the store's own order. Each comes with its
+ * likeness; 0 means no word in common, which is never suggested on its own.
+ */
+export function rankHits<T extends { name: string }>(
+  itemName: string,
+  hits: readonly T[],
+): { hit: T; likeness: number }[] {
+  const query = wordsOf(itemName);
+  return hits
+    .map((hit, index) => {
+      const words = wordsOf(hit.name);
+      return {
+        hit,
+        index,
+        likeness: matchScore(query, words),
+        length: words.filter((word) => !isNumber(word)).length,
+      };
+    })
+    .toSorted((a, b) => b.likeness - a.likeness || a.length - b.length || a.index - b.index)
+    .map(({ hit, likeness }) => ({ hit, likeness }));
 }
