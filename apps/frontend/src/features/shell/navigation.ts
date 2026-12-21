@@ -12,6 +12,8 @@ export const ROUTES = {
   connect: OAUTH_CONSENT_ROUTE,
   storage: '/storage',
   shopping: '/shopping',
+  recipes: '/recipes',
+  /** The Cook placeholder's old address, now the recipes'. */
   cook: '/cook',
   profile: '/profile',
 } as const;
@@ -26,6 +28,6 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { path: ROUTES.storage, labelKey: 'storage', icon: Package },
   { path: ROUTES.shopping, labelKey: 'shopping', icon: ShoppingCart },
-  { path: ROUTES.cook, labelKey: 'cook', icon: CookingPot },
+  { path: ROUTES.recipes, labelKey: 'recipes', icon: CookingPot },
   { path: ROUTES.profile, labelKey: 'profile', icon: CircleUserRound },
 ];

@@ -13,11 +13,21 @@ import {
   type CurrentUser,
   type ImportSource,
   type ImportSummary,
+  type CookPreview,
+  type CookResult,
+  type CookUndoResult,
+  type Ingredient,
+  type IngredientItemSuggestion,
+  type IngredientMatch,
+  type ItemIngredientsResult,
   type PantryItem,
   type PantryLocation,
   type PushDevice,
   type PushStatus,
   type PushTestResult,
+  type Recipe,
+  type RecipeShoppingResult,
+  type RecipeSummary,
   type ShoppingList,
   type ShoppingListEntriesChange,
   type ShoppingListEntry,
@@ -34,11 +44,15 @@ import {
 import type {
   AddShoppingListEntriesDto,
   ChangePasswordDto,
+  CookPreviewDto,
+  CookRecipeDto,
   CreateHouseholdDto,
   CreatePantryItemDto,
   CreateShoppingListDto,
   DevSignInDto,
+  ImportRecipeDto,
   PutAwayShoppingListEntriesDto,
+  RecipeShoppingDto,
   RegisterPushDeviceDto,
   SignInDto,
   SignUpDto,
@@ -114,6 +128,14 @@ export const pantryApi = {
   listUnits: (): Promise<Unit[]> => request<Unit[]>('/units'),
 
   listCategories: (): Promise<Category[]> => request<Category[]>('/categories'),
+
+  /** Ingredients any of whose names match `q`, best first, named in `lang`. */
+  searchIngredients: (q: string, lang: string): Promise<IngredientMatch[]> =>
+    request<IngredientMatch[]>(`/ingredients?${new URLSearchParams({ q, lang })}`),
+
+  /** The named ingredients, in `lang`; ids the server does not know are left out. */
+  lookupIngredients: (ids: readonly string[], lang: string): Promise<Ingredient[]> =>
+    request<Ingredient[]>(`/ingredients?${new URLSearchParams({ ids: ids.join(','), lang })}`),
 
   listLocations: (householdId: string): Promise<PantryLocation[]> =>
     request<PantryLocation[]>(`${household(householdId)}/locations`),
@@ -221,7 +243,11 @@ export const pantryApi = {
     }
     // Items with their units. A server from before them refuses the parameter,
     // so this mirror waits for one that has them rather than hold items without.
-    if (collection === SYNC_COLLECTION.Items) query.set('subItems', 'true');
+    // And with their ingredient, likewise.
+    if (collection === SYNC_COLLECTION.Items) {
+      query.set('subItems', 'true');
+      query.set('ingredients', 'true');
+    }
     return request<SyncPullPayload<T>>(`${household(householdId)}/sync/${collection}?${query}`);
   },
 
@@ -248,6 +274,86 @@ export const pantryApi = {
       body,
     });
   },
+
+  /** The household's own recipes and every recommendation, in the caller's language where translated. */
+  listRecipes: (householdId: string): Promise<RecipeSummary[]> =>
+    request<RecipeSummary[]>(`${household(householdId)}/recipes`),
+
+  getRecipe: (householdId: string, recipeId: string): Promise<Recipe> =>
+    request<Recipe>(`${household(householdId)}/recipes/${encodeURIComponent(recipeId)}`),
+
+  /**
+   * Keeps the recipe a page marks up. A page imported before answers with that
+   * copy. A 400 or 409 names its reason in `code` (`RECIPE_IMPORT_ERROR`).
+   */
+  importRecipe: (householdId: string, dto: ImportRecipeDto): Promise<Recipe> =>
+    request<Recipe>(`${household(householdId)}/recipes/import`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+
+  /** The household's own recipe only: 409 for a recommendation. */
+  removeRecipe: (householdId: string, recipeId: string): Promise<void> =>
+    request<void>(`${household(householdId)}/recipes/${encodeURIComponent(recipeId)}`, {
+      method: 'DELETE',
+    }),
+
+  /** Saves a recommendation to the household's favourites, or takes it out. */
+  setRecipeFavourite: (householdId: string, recipeId: string, favourite: boolean): Promise<void> =>
+    request<void>(`${household(householdId)}/recipes/${encodeURIComponent(recipeId)}/favourite`, {
+      method: favourite ? 'PUT' : 'DELETE',
+    }),
+
+  /** Tags the household's food and drink that names no ingredient, by their names. */
+  tagItemIngredients: (householdId: string): Promise<ItemIngredientsResult> =>
+    request<ItemIngredientsResult>(`${household(householdId)}/items/ingredients`, {
+      method: 'POST',
+    }),
+
+  /** What the household always has, named in the caller's language. */
+  listStaples: (householdId: string): Promise<Ingredient[]> =>
+    request<Ingredient[]>(`${household(householdId)}/cooking/staples`),
+
+  setStaple: (householdId: string, ingredientId: string, staple: boolean): Promise<void> =>
+    request<void>(`${household(householdId)}/cooking/staples/${encodeURIComponent(ingredientId)}`, {
+      method: staple ? 'PUT' : 'DELETE',
+    }),
+
+  /** Untagged items on the shelves that may be the ingredient, best first. */
+  ingredientCandidates: (
+    householdId: string,
+    ingredientId: string,
+  ): Promise<IngredientItemSuggestion[]> =>
+    request<IngredientItemSuggestion[]>(
+      `${household(householdId)}/cooking/candidates?${new URLSearchParams({ ingredientId })}`,
+    ),
+
+  /** Missing ingredients onto a shopping list: `listId`, else the first in use. */
+  buyIngredients: (householdId: string, dto: RecipeShoppingDto): Promise<RecipeShoppingResult> =>
+    request<RecipeShoppingResult>(`${household(householdId)}/cooking/shopping`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+
+  /** What "Cooked" would take off the shelves, for `servings`. */
+  previewCook: (householdId: string, recipeId: string, dto: CookPreviewDto): Promise<CookPreview> =>
+    request<CookPreview>(
+      `${household(householdId)}/recipes/${encodeURIComponent(recipeId)}/cook/preview`,
+      { method: 'POST', body: JSON.stringify(dto) },
+    ),
+
+  /** Takes the kept lines off the shelves, once per `key`. A 409 names why in `code` (`COOK_ERROR`). */
+  cookRecipe: (householdId: string, recipeId: string, dto: CookRecipeDto): Promise<CookResult> =>
+    request<CookResult>(`${household(householdId)}/recipes/${encodeURIComponent(recipeId)}/cook`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+
+  undoCook: (householdId: string, cookId: string): Promise<CookUndoResult> =>
+    request<CookUndoResult>(
+      `${household(householdId)}/cooking/cooks/${encodeURIComponent(cookId)}/undo`,
+      { method: 'POST' },
+    ),
 
   /** The household's backup: an .xlsx of its storage spaces, items and units. */
   exportBackup: (householdId: string): Promise<Blob> =>

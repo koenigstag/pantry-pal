@@ -57,6 +57,7 @@ export const PANTRY_EVENT = {
   ShoppingListsUpserted: 'pantry:shopping-lists-upserted',
   ShoppingListEntriesUpserted: 'pantry:shopping-list-entries-upserted',
   ShoppingListEntriesDeleted: 'pantry:shopping-list-entries-deleted',
+  RecipesChanged: 'pantry:recipes-changed',
 } as const;
 export type PantryEventName = (typeof PANTRY_EVENT)[keyof typeof PANTRY_EVENT];
 
@@ -243,6 +244,81 @@ export const DEFAULT_SHOPPING_LIST_TRANSLATIONS: Readonly<Record<string, string>
   'fr-CA': 'Ma liste d’épicerie',
   es: 'Mi lista de la compra',
 };
+
+/**
+ * A recipe is Cooklang text (https://cooklang.org): the original as written,
+ * and a translation per language. These bound what one may hold.
+ */
+export const MAX_RECIPE_TITLE_LENGTH = 200;
+export const MAX_RECIPE_SOURCE_LENGTH = 50_000;
+export const MAX_RECIPE_URL_LENGTH = 2048;
+/** How many recipes one household may import: enough for a cookbook, not a crawl. */
+export const MAX_RECIPES_PER_HOUSEHOLD = 1000;
+/**
+ * The shape of `Recipe.document`, the JSON the server parses from Cooklang.
+ * Raised whenever that shape changes; `POST /admin/recipes/relink` parses
+ * every stored text again from its `source`. Version 2 added `ingredientId`,
+ * version 3 an ingredient's `alias`.
+ */
+export const RECIPE_DOCUMENT_VERSION = 3;
+
+/** How many ingredients one "Buy what is missing" may put on a list at once. */
+export const MAX_RECIPE_SHOPPING_ITEMS = 50;
+/** How many items "I have this at home" suggests for one ingredient. */
+export const RECIPE_CANDIDATE_LIMIT = 5;
+/** The most servings "Cooked" scales a recipe to. */
+export const MAX_COOK_SERVINGS = 100;
+/** How many ingredients, and units in all, one "Cooked" may change. */
+export const MAX_COOK_LINES = 100;
+export const MAX_COOK_UNIT_CHANGES = 500;
+
+/**
+ * Why "Cooked" takes nothing off the shelves for one of a recipe's
+ * ingredients, as the preview says it.
+ */
+export const COOK_SKIP_REASON = {
+  /** The household always has it (a staple), and no item stands for it. */
+  Staple: 'staple',
+  /** Nothing at home is that ingredient. */
+  NotAtHome: 'not-at-home',
+  /** The recipe's name for it matched no ingredient. */
+  Unknown: 'unknown',
+  /** "To taste", a pinch, a clove: an amount nothing can be measured against. */
+  NoAmount: 'no-amount',
+  /** The item says no size, so a mass or volume cannot be measured against it. */
+  NoSize: 'no-size',
+  /** The recipe gives a volume where the item holds a mass, or the other way round. */
+  OtherMeasure: 'other-measure',
+  /** Less than one percent of a unit: nothing would change. */
+  Negligible: 'negligible',
+} as const;
+export type CookSkipReason = (typeof COOK_SKIP_REASON)[keyof typeof COOK_SKIP_REASON];
+
+/** Why "Cooked" or its undo was refused: the `code` of the 409. */
+export const COOK_ERROR = {
+  /** This confirmation was applied already: a repeated tap, or a retry. */
+  AlreadyApplied: 'already-applied',
+  /** The shelves changed since the preview: preview again. */
+  Stale: 'stale',
+  /** Undone already. */
+  AlreadyUndone: 'already-undone',
+} as const;
+export type CookErrorCode = (typeof COOK_ERROR)[keyof typeof COOK_ERROR];
+
+/** Why a page could not be imported as a recipe: the `code` of the 4xx answer. */
+export const RECIPE_IMPORT_ERROR = {
+  /** Not an address the server will fetch: a private network, a port other than the web's. */
+  BlockedUrl: 'blocked-url',
+  /** The page did not load: unreachable, too slow, or an error status. */
+  Unreachable: 'unreachable',
+  /** It loaded, but is not a web page, or is far larger than one. */
+  NotAPage: 'not-a-page',
+  /** A page without a recipe its site marked up (schema.org `Recipe`). */
+  NoRecipe: 'no-recipe',
+  /** The household has `MAX_RECIPES_PER_HOUSEHOLD` already. */
+  TooMany: 'too-many',
+} as const;
+export type RecipeImportErrorCode = (typeof RECIPE_IMPORT_ERROR)[keyof typeof RECIPE_IMPORT_ERROR];
 
 /**
  * What the offline mirror replicates, spelled as it appears in a sync URL.
@@ -434,3 +510,15 @@ export const PUSH_SERVICE_HOSTS = [
 ] as const;
 /** The longest endpoint taken: the services' own are a few hundred characters. */
 export const MAX_PUSH_ENDPOINT_LENGTH = 1024;
+
+/**
+ * An `ingredients.id`: the Open Food Facts taxonomy's language and name,
+ * `en:whole-milk`. The longest in the taxonomy is under 100 characters.
+ */
+export const MAX_INGREDIENT_ID_LENGTH = 160;
+/** A search for an ingredient: about an item name's length. */
+export const MAX_INGREDIENT_QUERY_LENGTH = MAX_ITEM_NAME_LENGTH;
+/** How many ingredients a search answers with, best first. */
+export const INGREDIENT_SEARCH_LIMIT = 20;
+/** How many ingredients one lookup by id may name: a page of a household's items. */
+export const MAX_INGREDIENT_LOOKUP_IDS = 200;

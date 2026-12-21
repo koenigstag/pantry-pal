@@ -10,6 +10,7 @@ Run from the repo root; Turborepo fans each task out across packages.
 pnpm dev           # builds shared, then both apps in watch mode
 pnpm build         # topological build: shared → apps
 pnpm type-check    # tsc --noEmit everywhere
+pnpm test          # vitest, in the packages that have tests
 pnpm lint          # oxlint          (lint:fix to autofix)
 pnpm format        # oxfmt           (format:check to verify)
 pnpm clean         # removes dist/ and .turbo/
@@ -21,9 +22,11 @@ Scope a task to one package:
 pnpm --filter @pantry-pal/backend run build
 ```
 
-**There is no test runner wired up.** `turbo.json` defines a `test` task, but no
-package implements a `test` script, so `pnpm test` is currently a no-op. Adding
-one means adding the script to the package — the task graph already orders it.
+**Tests run on vitest, in `apps/backend` only so far**: `*.spec.ts` beside the
+code they test, excluded from the build by `tsconfig.build.json` and type-checked
+with the rest. They cover pure functions — the recipe import's parsing and the
+ingredient stems — and need no database. A package gains tests by adding a
+`test` script; `turbo.json`'s `test` task already orders it after `^build`.
 
 ## Architecture
 
@@ -77,6 +80,32 @@ tab. With `DEV_AUTH=true` a development sign-in needs no password. Global
 reference data (units, categories, default locations) and password resets go
 through `/admin`, authenticated by an API key.
 Details in `apps/backend/CLAUDE.md`.
+
+### Items know what they are: ingredients
+
+An item may name an **ingredient** (`items.ingredient_id`, `en:whole-milk`):
+what it is whatever the household calls it, so recipes can be matched against
+it. New food and drink takes the one its name says it is (`Молоко
+Простоквашино` is milk), and the Recipes page offers to work it out for items
+that have none. Ingredients are global reference data imported from the Open
+Food Facts taxonomy (ODbL; the item form credits it), named in every language
+the app speaks, with `pnpm --filter @pantry-pal/db db:ingredients`, never
+written through the API. Until that import has run, the item form's
+ingredient search finds nothing and nothing is tagged. Details in
+`packages/db/CLAUDE.md`.
+
+### Recipes are Cooklang
+
+A household keeps recipes imported from recipe sites by link, and sees
+recommendations: a **starter catalogue** of about forty everyday recipes the
+backend ships in every language (`apps/backend/src/recipes/catalogue/`), synced
+at every boot, plus any written through `/admin/recipes`. Each is Cooklang text
+plus the JSON the backend parses from it. **"From what you have"** ranks them by
+what the household lacks, in the reader's language; a missing ingredient can be
+marked as at home (tagging the item), bought, or made a staple, and **"Cooked"**
+takes a recipe's amounts off the shelves, once per confirmation, undoably. None
+of it needs `ANTHROPIC_API_KEY`. Online only. Details in `apps/backend/CLAUDE.md`
+(Recipes, Cooking).
 
 ### The frontend works offline, from a mirror
 

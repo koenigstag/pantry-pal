@@ -38,6 +38,7 @@ export function SessionStoreProvider({ children }: { children: ReactNode }): Rea
 
   useEffect(() => {
     stores.pantry.connect();
+    stores.recipes.connect();
     void stores.pantry.load();
     return () => {
       stores.dispose();
@@ -79,4 +80,12 @@ export function usePantryStore(): SessionStores['pantry'] {
 
 export function useQuantities(): SessionStores['quantities'] {
   return useSessionStores().quantities;
+}
+
+export function useIngredients(): SessionStores['ingredients'] {
+  return useSessionStores().ingredients;
+}
+
+export function useRecipes(): SessionStores['recipes'] {
+  return useSessionStores().recipes;
 }

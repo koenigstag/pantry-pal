@@ -36,8 +36,10 @@ src/features/shopping/     the Shopping page, the list picker, the lists editor,
 src/features/data/         the Data sheet: exporting a backup, importing one or another app's file
 src/features/assistant/    the text assistant's sheet: write, preview the proposed changes, apply
 src/features/connect/      MCP: the consent page an assistant elsewhere sends the user to; Profile's connections
-src/features/pages.tsx     Cook placeholder, Profile
-src/stores/                AuthStore, PantryStore (the household, from the mirror), QuantityUpdates (overlay), NoticeStore
+src/features/recipes/      the Recipes page (favourites, from what you have, recommendations), a recipe, cooking
+src/features/pages.tsx     Profile
+src/stores/                AuthStore, PantryStore (the household, from the mirror), QuantityUpdates (overlay), NoticeStore,
+                           IngredientCatalog (ingredient names and search), RecipesStore
 src/offline/               the offline mirror: RxDB database, replication, merge rules, forgetting on sign-out
 src/services/              http (fetch), session (tokens), api (REST and sync), socket, push (the browser's side)
 src/ui/                    primitives: Dialog, Menu, IconButton, SheetButton, SwipePager, cn
@@ -50,8 +52,10 @@ src/i18n/                  message catalog and Intl formatters
   **`react-router/dom`**. v8 removed the `react-router-dom` package; everything
   else imports from `react-router`.
 - Routes carry components only. Data comes from the MobX stores, not loaders.
-- Storage URL state is `/storage/:locationId?sort=expiry&dir=desc`
-  (`useStorageParams`). The location is a path segment, so each tab is a link
+- Storage URL state is `/storage/:locationId?sort=expiry&dir=desc&ingredient=none`
+  (`useStorageParams`). `ingredient=none` is the No ingredient toggle beside the
+  sort: only items without one, to go through them, counted in the tabs as a
+  search is. The location is a path segment, so each tab is a link
   and the back button walks through them. The sort is a query parameter changed
   with `replace`, and defaults stay out of the URL.
 - Shopping URL state is `/shopping/:listId`, a tab per list in use like the
@@ -90,13 +94,15 @@ src/i18n/                  message catalog and Intl formatters
   screen; the panes pad their foot so the last row scrolls clear of it. Every
   way, the form starts in the space on screen. Search results leave out both
   the card and the floating +, since a new item would not be among them.
-- **A search narrows the tabs** to the spaces holding a match, each with its
-  count, and the swipe pages through those only; the + beside the tabs is left
-  out meanwhile. A search that leaves the open space without a match moves on
+- **A search, or the No ingredient filter, narrows the tabs** to the spaces
+  holding a match, each with its count, and the swipe pages through those only;
+  the + beside the tabs, the plus card and the floating + are left out
+  meanwhile. A search that leaves the open space without a match moves on
   to the first space holding one (`replace`, a `<Navigate>` element rather than
   an early return, so the search field stays mounted) — but not while an item's
   details are open over the list. With no match anywhere there are no tabs at
-  all, and the page says so (`noMatchesAnywhere`).
+  all, and the page says so (`noMatchesAnywhere`, or `allHaveIngredientsAnywhere`
+  for the filter).
 - Field errors come from the catalog (`itemFieldErrors`), one message per field
   saying what it accepts, rather than class-validator's English. Rules a DTO
   cannot state (size value and unit together, no future opened date) live in
@@ -178,9 +184,10 @@ database instead of migrating the old one. The old one may still hold changes it
 never sent — made offline, the app closed before it was back online — so it is
 drained first (`offline/legacy.ts`): opened with a frozen copy of its schemas,
 which RxDB needs to open it, it pushes under its old replications' names, then
-is deleted. The server still takes that old shape. Whatever stops a drain — no
-network, the mirror closing — leaves the database for the next start. Version 2
-added units.
+is deleted. The server still takes that old shape, and answers in it. Every
+earlier version is drained, oldest first. Whatever stops a drain — no network,
+the mirror closing — leaves the database for the next start. Version 2 added
+units, version 3 the ingredient (pulled with `?ingredients=true`).
 
 Quantities are whole numbers (`@IsInt()` in the shared DTOs, `integer` in the
 database), counted in a count unit — `pcs` or a container such as `bottle` or
@@ -348,6 +355,31 @@ members add or delete meanwhile appear or drop out, and an untouched name
 follows a rename made elsewhere. The server answers 409 when the list the user
 edited was stale; the store then refetches, the draft rebases, and the user
 checks the list and saves again.
+
+### Ingredients
+
+An item may name an ingredient (`PantryItem.ingredientId`, `en:whole-milk`):
+what it is, whatever it is called, for recipes later. The item form's
+**Ingredient** field (`IngredientPicker`) is an ARIA combobox: matches list below
+the input as the user types, in any language the app speaks, each with the name
+it matched by when that is another (a synonym, another language). While none is
+chosen, the item's name suggests three, one tap each. The details show the chosen
+one as a chip beside the space and the category.
+
+- **Choosing one fills in the category** (`Ingredient.category`) while the item
+  is still in the default category, where a new item starts, along with
+  `isEdible`. A category the user picked stays, and removing the ingredient
+  changes nothing.
+
+- **Searching needs the server** (`GET /ingredients`); offline, the field says so.
+  Choosing one is an item edit like any other, so it goes through the mirror.
+- **Names live in `IngredientCatalog`**, looked up by id in batches and kept in
+  localStorage per language, so the chosen ones show offline. The service worker
+  leaves `/ingredients` out of its read cache: every search is a URL of its own,
+  and would push the bootstrap out of that small cache. The kept names go with
+  the session (`forgetIngredientNames`), as the cached reads do: they say what a
+  pantry holds. A name not known yet shows as its id read as words, `whole milk`.
+- **The hint credits Open Food Facts**, whose ODbL asks for it.
 
 ### Categories
 
@@ -576,6 +608,54 @@ lists.
   clipboard, and a notice says so. Only `text` is shared, since some apps paste a
   `title` too.
 
+### Recipes
+
+The tab bar's third tab is Recipes, with the cooking pot, where the Cook
+placeholder stood; `/cook` redirects to `/recipes`. `/recipes` lists the household's favourites — its own recipes and the
+recommendations it saved — with `?tab=cookable` every recipe the household has
+an ingredient of, the fewest missing first, and with `?tab=recommendations`
+the recommendations; `/recipes/:recipeId` shows one. **Online only**: recipes are not
+in the offline mirror, and `RecipesStore` reads them over REST (the service
+worker's read cache shows the last list offline). It shares the session's
+socket with `PantryStore` and fetches the list again on `RecipesChanged`.
+
+- Recipes arrive in the user's language where the server has a translation; the
+  page says which language one was written in when it differs.
+- The document is the server's parse of Cooklang (`RecipeDocument`): the
+  ingredient list is its listed ingredients, the method its sections. A step
+  that only lists ingredients — how an import writes them — is left out
+  (`isIngredientListStep`), and steps are numbered across sections.
+- What is at home is the server's count (`inStockCount`, `inStock`), from items
+  tagged with an ingredient, staples, and more general items (`similar`, shown
+  as "something like it at home"); cards and the ingredient list show it.
+- **The counts follow the shelves.** `RecipesStore` listens to the server's item
+  broadcasts and, once they settle (800 ms), fetches the list again and moves
+  `revision`, which a recipe on screen watches to fetch its marks again. Its
+  socket listeners are added in `connect()`, called with `PantryStore.connect()`
+  by `SessionStoreProvider`: added in the constructor, StrictMode's development
+  remount, which disposes the stores, left them gone.
+- **Untagged food** (`RecipesStore.untaggedFood`) shows a banner over the lists:
+  Work it out asks the server to tag it by name (`POST .../items/ingredients`),
+  Show them opens Storage's No ingredient filter.
+- **A missing ingredient's +** opens `MissingIngredientSheet`: I have it — the
+  server's suggestions (`GET .../cooking/candidates`), any other untagged food,
+  or add one to the pantry where the household keeps its category — each a
+  mirror write; Buy it (`POST .../cooking/shopping`); Always at home (a staple).
+  A staple's row says so, and its chip takes it off again. Buy what's missing
+  does the + 's Buy for every missing ingredient the server recognised.
+- **Cooked** opens `CookSheet`: the server's preview for the servings chosen,
+  each line ticked when its amount was measured, with what it takes ("from
+  “Whole milk”: 70% left") or why it takes nothing. Apply sends the ticked lines
+  under a key made when the sheet opened and kept until it succeeds, so a double
+  tap or a retry applies once; `stale` previews again under a new key. The page
+  then offers Undo until dismissed.
+- Steps show an ingredient by its `alias` where it has one (`муку` for `пшеничная
+мука`), and timers in the catalog's units (`timerText`), since recipes write
+  them in English.
+- Adding by link (`ImportRecipeDialog`) names a refusal by its `code`.
+- Recipe text keeps its language (`lang` on the article); the catalog's
+  headings carry the page's.
+
 ### The Data sheet
 
 **Data** in the Storage page's ⋮ menu opens `DataDialog`: Export and Import, then
@@ -670,7 +750,7 @@ worker on, Chrome among the ones that allow it.
   bootstrap (the user, households, units, categories) answers offline, and the
   header's Offline badge says why the rest is not live. Sync pulls stay out of
   it, since the mirror keeps its own copy and a cached page would skip changes,
-  and so does the export (The Data sheet).
+  and so do the export (The Data sheet) and ingredients (Ingredients).
   Writes are never cached: the everyday ones go to the mirror, the rest fail.
   - The cache is keyed by URL alone, so `services/apiCache.ts` empties it
     whenever a session starts or ends (`AuthStore`): the next account to sign in

@@ -12,6 +12,7 @@ pnpm dev          # nest start --watch
 pnpm build        # nest build (tsc builder)
 pnpm start        # node dist/main.js
 pnpm type-check   # tsc --noEmit
+pnpm test         # vitest run: src/**/*.spec.ts, no database needed
 ```
 
 Served at `http://localhost:3001/api/v1`; socket namespace `/pantry`.
@@ -56,10 +57,14 @@ src/
   changes/      ChangesService: reads a household for an assistant, applies a set of its actions
   oauth/        the OAuth 2.1 storage behind MCP, consent answers, connected apps
   mcp/          the MCP endpoint and its tools, mounted at the origin with the OAuth router
+  recipes/      recipes as Cooklang: the household's own, imported from web pages, and recommendations;
+                the starter catalogue (catalogue/<slug>/<language>.cook); cooking: staples, buying, "Cooked"
   units/        GET /units (public reference data)
   categories/   GET /categories (public reference data)
+  ingredients/  GET /ingredients: search and lookup (signed in; imported reference data);
+                IngredientNameIndex, every name in memory: what an item's name says it is
   default-locations/  the storage spaces a new household starts with, and their translations
-  admin/        /admin/units, /admin/categories, /admin/default-locations, /admin/users (passwords)
+  admin/        /admin/units, /admin/categories, /admin/default-locations, /admin/recipes, /admin/users (passwords)
   realtime/     ChangeFeed, PantryGateway, Socket.IO adapter, WS exception filter
   push/         Web Push: devices, the activity outbox, the jobs that send, message catalog
   jobs/         JobsService: recurring jobs on pg-boss
@@ -75,6 +80,7 @@ GET    PATCH           /me                                            PATCH: nam
 POST                   /me/password                                   current + new; 5/min per account
 GET    /units
 GET    /categories
+GET                    /ingredients                                   ?q= or ?ids=, and &lang=
 GET    POST            /households
 GET    PATCH  DELETE   /households/:householdId                       PATCH/DELETE: owner
 GET    POST            /households/:householdId/members               POST: owner
@@ -83,6 +89,7 @@ GET    POST   PUT      /households/:householdId/locations             PUT: the e
 PUT                    /households/:householdId/locations/order       full ordered id list
 GET    PATCH  DELETE   /households/:householdId/locations/:locationId DELETE takes ?moveItemsTo=
 GET    POST            /households/:householdId/items                 GET takes ?status=&locationId=
+POST                   /households/:householdId/items/ingredients     tags untagged food and drink by their names
 GET    PATCH  DELETE   /households/:householdId/items/:itemId
 POST                   /households/:householdId/items/:itemId/sub-items              units, each in its own state
 PATCH  DELETE          /households/:householdId/items/:itemId/sub-items/:subItemId   PATCH: dates, fill, status
@@ -105,6 +112,17 @@ GET                    /push                                          { publicKe
 GET    PUT             /push/devices                                  PUT: this browser's subscription and topics
 DELETE                 /push/devices/:id                              one of the caller's devices
 POST                   /push/test                                     to this session's devices; 5/min per account
+GET                    /households/:householdId/recipes               own and recommendations, in the caller's language
+POST                   /households/:householdId/recipes/import        url; 20/min per account
+GET    DELETE          /households/:householdId/recipes/:recipeId     DELETE: the household's own only
+PUT    DELETE          /households/:householdId/recipes/:recipeId/favourite   recommendations only
+POST                   /households/:householdId/recipes/:recipeId/cook/preview  servings; writes nothing
+POST                   /households/:householdId/recipes/:recipeId/cook          key, lines: once per key
+GET                    /households/:householdId/cooking/staples       what the household always has
+PUT    DELETE          /households/:householdId/cooking/staples/:ingredientId
+GET                    /households/:householdId/cooking/candidates    ?ingredientId=: untagged items it may be
+POST                   /households/:householdId/cooking/shopping      missing ingredients onto a list
+POST                   /households/:householdId/cooking/cooks/:cookId/undo
 ```
 
 Outside `/api/v1`, at the origin (`mountMcp`):
@@ -119,6 +137,9 @@ POST                   /token  /revoke                                code (PKCE
 GET    POST            /admin/units              GET PATCH DELETE /admin/units/:code
 GET    POST            /admin/categories         GET PATCH DELETE /admin/categories/:code
 GET    PUT             /admin/default-locations                       PUT: the whole list, with translations
+GET    POST            /admin/recipes            GET PUT DELETE /admin/recipes/:recipeId  (recommendations)
+POST                   /admin/recipes/catalogue                       sync the starter catalogue, as every boot does
+POST                   /admin/recipes/relink                          match every recipe's ingredients again
 PUT                    /admin/users/:email/password                   sets it, ends every session; no email
 ```
 
@@ -291,9 +312,36 @@ that expires first.
     onto its default list, as a whole-item write does.
 - **Using up or throwing out an item as a whole** is still the item's status. Its
   units stay as they were, so restoring it brings them back.
+- **An item may name an ingredient** (`ingredientId`), checked to exist on create
+  and on a patch that changes it (400 otherwise); `null` clears it. Ingredients
+  are never deleted, so no lock is taken.
+- **Food and drink created without one takes the one its name says it is**
+  (`IngredientNameIndex.matchItemName`): on create, the offline mirror's push
+  included, and in imports and the assistants' new items. A patch never
+  guesses: `null` stays `null`. `POST .../items/ingredients` does the same for
+  the household's active untagged food and drink, one patch each, so history
+  and broadcasts hold. Only a stored name equal to the item's name, or to a run
+  of its words, or one whose every word starts with their stems counts — never
+  one merely alike — tried longest run first, then from the left, so `Молоко
+Простоквашино 2,5%` is milk and `Vanilla ice cream` ice cream, not vanilla.
+  The names (about 30,000) are held in memory and read again every ten minutes,
+  since ingredients are imported from a shell.
 - **Creating an item with its units** (`CreatePantryItemDto.subItems`) gives each
   its own state and, optionally, the client's id. `quantity` must be how many
   there are, and the item's own dates are left out.
+
+## Ingredients
+
+`GET /ingredients?q=молоко&lang=uk` searches every stored name, any language,
+best first (`INGREDIENT_SEARCH_LIMIT`); `?ids=en:milk,en:egg&lang=uk` names the
+ingredients items hold, in the order asked, leaving out unknown ids. Each comes
+with the category its items most likely belong in, or `null`. Exactly one
+of `q` and `ids` (400 otherwise). Names come in `lang`, a language of
+`SUPPORTED_LOCALES` without its region, else English. The language is a
+parameter rather than the account's, so an answer never depends on who asked.
+Signed in, unlike units and categories, since a search costs more than a list.
+Nothing writes ingredients through the API: they are imported, see
+`packages/db/CLAUDE.md`.
 
 ## Shopping lists
 
@@ -366,6 +414,12 @@ space and list editors stay online.
 - **The checkpoint's `updatedAt` is the database's text, to the microsecond.**
   Pass it back untouched: a value round-tripped through a JS `Date` loses its
   microseconds and sits before its own row.
+- **Items come with their ingredient only when asked** (`?ingredients=true`), for
+  the same reason as units below: a mirror made before ingredients has a schema
+  without the field, which refuses a document that has one (RxDB's dev-mode
+  validation; production stores it unchecked). A push is answered in the shape
+  it came in, `ingredientId` only if the pushed item had it
+  (`toMirroredItem`, `MirrorShape`), since newer apps still drain older mirrors.
 - **Items come with their units only when asked** (`?subItems=true`). A mirror
   made before units existed leaves it out and gets items as they were: its
   conflict handler compares fields by identity, so an array would read as a
@@ -422,7 +476,8 @@ imports a file into it. Files are .xlsx, read and written with **exceljs**.
 **The export is a backup** (`GET .../export`): storage spaces, the active items
 and their active units, in the sheets `backup-format.ts` describes — `Pantry Pal`
 (format and version), `Storage spaces`, `Items`, `Units` — under English
-headers, which are the format. Categories and units are codes. It is read in one
+headers, which are the format. Categories and units are codes, and an ingredient its id
+(`Ingredient`; a backup made before ingredients has no such column). It is read in one
 `repeatable read` snapshot, so no unit names an item the file lacks, and it is
 sent `no-store`; the frontend's service worker keeps it out of its read cache
 too.
@@ -447,6 +502,8 @@ one transaction (`ImportService`).
   same name in the same space takes the file's units; else one is created. Rows of
   one file that share a name and a space land in one item, so the summary counts
   the household's items, not rows.
+- **A new item takes the file's ingredient** if the server has it, and leaves it
+  out otherwise; an item matched or restored keeps its own. KitchenPal names none.
 - **Units keep their own state** — expiry, opened date, fill — through
   `ItemsRepository.createWithUnits` and `addUnits`. A partly used unit without an
   opened date takes the day of the import, as `sub_items_fill_needs_opened`
@@ -469,6 +526,150 @@ one transaction (`ImportService`).
   directory that lies about its sizes is bounded by the upload limit alone.
 - **exceljs pulls in `uuid@8`**, which `pnpm audit` flags (bounds check in v3, v5
   and v6 with a buffer). exceljs only calls `v4()`, so it is not reachable.
+
+## Recipes
+
+A recipe is **Cooklang text** (https://cooklang.org), stored as written, beside
+the JSON the server parses from it (`RecipeDocument` in shared). Clients never
+parse: they read the document. `recipes.source` is the truth and `document` is
+derived, rewritten whenever the text is.
+
+- **Two kinds in one table.** A row with a `household_id` is the household's own,
+  imported by a member; one without is a **recommendation**, written through
+  `/admin/recipes` and seen by every household. A household's favourites are its
+  own recipes plus the recommendations it saved (`recipe_favourites`).
+- **Translations are other texts of the same recipe** (`recipe_translations`):
+  a reader gets the text for their exact tag, then their language, then the
+  original (`locale` names its language). The admin API writes them with the
+  original; a translation keyed by the original's own locale is refused.
+- **Parsing** (`cooklang.ts`) uses `@cooklang/cooklang`, cooklang-rs built to
+  WASM, **pinned to 0.18.7**: 0.19.0 was published without its WASM files. Node
+  imports the `.wasm` module natively, behind an experimental warning at boot.
+  Its unit table is switched off (`load_units`), so `500%г` stays as written;
+  it then reports every timer unit as unknown, harmlessly, and recipes write
+  them in English (`~{20%min}`), which the frontend's catalog names. The title
+  comes from the text's `title` metadata, which is required (400).
+- **An ingredient's list name and its words in a step can differ**:
+  `@пшеничная мука|муку{250%г}` lists "пшеничная мука", which is what links,
+  and reads "муку" in the sentence (`RecipeIngredient.alias`, document version 3).
+- **The starter catalogue** (`recipe-catalogue.ts`): `catalogue/<slug>/en.cook`,
+  the original, and `ru`, `uk`, `de`, `fr`, `es` beside it as translations —
+  recipes written for this app, so their licence is the project's. Nest copies
+  the files into `dist` (`nest-cli.json` `assets`). Every boot writes them as
+  recommendations by slug (`recipes.slug`) once the ingredients are imported:
+  new ones created, changed ones (or ones parsed by an older document version)
+  written anew, the rest left alone; nothing is deleted. It runs beside the boot,
+  never in front of it, and logs what it did; `POST /admin/recipes/catalogue`
+  runs it on demand. `recipe-catalogue.spec.ts` checks that every recipe is in
+  every language with the same ingredients and amounts. Write the list name as
+  sold, in the nominative, and check that it links in all six languages to the
+  same entry.
+- **Importing a page** (`POST .../recipes/import`):
+  - **Fetching is guarded** (`page-fetcher.ts`): http(s) on the web's ports only,
+    no credentials, and every address the host resolves to must be public —
+    checked in the socket's `lookup`, so a DNS answer cannot change between
+    check and connect, and again on every redirect (at most 5). 15 s and 5 MB
+    decompressed at most. The charset comes from the header or a `<meta>`, so
+    windows-1251 pages read right.
+  - **The recipe is the site's own markup** (`page-recipe.ts`): schema.org
+    `Recipe` as JSON-LD, else as microdata (`itemprop`, as Povarenok has it). No
+    model reads the page. A page without either is a 400 `no-recipe`.
+  - **To Cooklang** (`page-to-cooklang.ts`): the ingredient lines are parsed by
+    pattern (`500 г картофеля`, `Картофель — 500 г`, `Соль — по вкусу`, notes in
+    brackets) into one first step that only lists them; the steps follow as
+    written, escaped. Moving each ingredient into its step would mean matching
+    words across grammatical cases. The frontend hides that step, as the list
+    shows it.
+  - **A page imported before** answers with that copy (unique
+    `(household_id, source_url)`), so the answer is 200 either way. No
+    transaction: the fetch takes seconds and the write is one row.
+  - Refusals carry a `code` (`RECIPE_IMPORT_ERROR`): `blocked-url`,
+    `unreachable`, `not-a-page`, `no-recipe` (400) and `too-many` (409, past
+    `MAX_RECIPES_PER_HOUSEHOLD`).
+  - **Sites behind bot protection may refuse it.** In testing, eda.ru and
+    Povarenok imported; bbcgoodfood, simplyrecipes, chefkoch and marmiton
+    answered 403 to the server whatever its User-Agent, though curl from another
+    network got bbcgoodfood. Bot protection judges the client and its network, so
+    results may differ from the production host.
+- **Ingredients are matched when a text is written** (`ingredient-linker.ts`,
+  `IngredientsRepository.resolveName`): each ingredient's name, in the text's
+  language, to one row of `ingredients`, stored as `ingredientId` in the
+  document. A name equal to a stored one wins; else one whose words start with
+  its stems (endings cut, so `яйца` finds `яйцо` and `сливочным маслом`
+  `сливочное масло`); else one alike by trigrams (≥ 0.55). Failing all three,
+  the first word goes (`свежая спаржа` → `спаржа`) and it tries again. Among
+  equals the text's language wins, then English, then the more general entry
+  (`молоко` is milk, not grade A milk). `null` where nothing matched. The first
+  two steps are answered from `IngredientNameIndex` in memory, so only names
+  that need trigrams reach the database: relinking the catalogue takes a second.
+- **Reads compare with what the household has** (`RecipesRepository.availability`):
+  - its active items with a unit on the shelf, by `ingredient_id`, widened to
+    every ingredient above them, so whole milk satisfies milk and cheddar cheese;
+  - its staples, widened both ways, so a staple of salt covers sea salt;
+  - and, loosely, every ingredient below an item's: "flour" at home stands for
+    the wheat flour a recipe asks for. Such an ingredient counts as at home but
+    is marked `similar`, so the page can say so.
+
+  A summary carries `inStockCount`, a recipe `inStock`, `staple` and `similar`
+  per ingredient. An item without an ingredient counts for nothing.
+
+- **`POST /admin/recipes/relink`** parses and matches every text again,
+  households' own included, without moving `updated_at`. Run it after
+  `pnpm db:ingredients`, since texts saved before then matched nothing, and
+  after raising `RECIPE_DOCUMENT_VERSION`.
+- **Announced as `recipes.changed`**, naming only the household: members may
+  read different languages, so clients fetch the list again. Stock changes are
+  not announced as recipe changes: the counts are as of the last fetch.
+
+## Cooking
+
+Beside the recipes, for cooking from what is at home (`cooking.service.ts`,
+`cook-plan.ts`). No model is involved.
+
+- **Staples** (`household_staples`): ingredients the household always counts as
+  at home — salt, pepper, oil — whatever its items say. Setting or dropping one
+  announces `recipes.changed`.
+- **"I have it"** (`GET .../cooking/candidates`): the household's untagged food
+  and drink on the shelves that may be a missing ingredient. First those whose
+  name says they are it or one under it (gouda for cheese), offered with that
+  more precise ingredient; then those whose name shares a word with any of its
+  names. The client tags the one chosen, as any item edit, through the mirror.
+- **"Buy"** (`POST .../cooking/shopping`): missing ingredients onto `listId`, or
+  the first list in use, through `ChangesService.apply`, as the assistants put
+  things on lists. Each goes on as the item the household had for it last,
+  whatever became of it (a more general one if none); one it never had is made
+  as a thing to buy, tagged with the ingredient, named in the reader's language
+  (the taxonomy's name, else the recipe's), filed where the household keeps that
+  category. Items on the list already are not counted as added.
+- **"Cooked", previewed** (`POST .../recipes/:recipeId/cook/preview`): each
+  listed ingredient of the served text, for the servings asked (`servingsOf`
+  reads the recipe's own), measured against the units of the item that holds
+  it — the ingredient or one under it, else one more general; the right kind of
+  size, opened and soonest to go first.
+  - Amounts become grams, millilitres or pieces (`recipeMeasure`): metric units
+    and their spellings in the app's languages, a spoon as 15 or 5 ml, a cup or
+    стакан as 250 ml, a bare number as pieces. A pinch, a clove or "to taste" is
+    not measured (`no-amount`).
+  - An item holds its size per unit, through `units.factor` (`1 bottle × 1 l` is
+    1000 ml a unit), or a piece a unit without one. A mass against a volume is
+    `other-measure`; an amount against an item without a size `no-size`.
+  - Units go in `consumeOrder`, opened first: what would leave under one percent
+    uses a unit up, and a change under one percent is `negligible`. Two lines
+    drawing on one carton add up. Not enough at home takes all of it, `short`.
+- **"Cooked", applied** (`POST .../recipes/:recipeId/cook`): the lines the user
+  kept, each unit with the fill the preview saw and the fill after, under a
+  `key` the client chose for this confirmation. In one transaction: a key used
+  before is refused (409 `already-applied`), and so is a unit that no longer
+  holds what the preview saw (409 `stale`); the units change through
+  `ItemsService.changeSubItems`, opened today if they were not, used up at 0,
+  so an item's last unit runs it out onto its default list as usual. The cook is
+  recorded (`recipe_cooks`) with each unit's state before and after; the key is
+  its primary key, so two confirmations racing each other apply once.
+- **Undo** (`POST .../cooking/cooks/:cookId/undo`): every unit still exactly as
+  the cook left it goes back to its state before; one changed since stays, and
+  is counted as skipped. Once (409 `already-undone`).
+- The assistants' `apply_changes` and Apply have no such key yet: a repeated
+  `use-up` of N units uses N more.
 
 ## Request flow
 
