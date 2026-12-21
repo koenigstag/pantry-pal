@@ -542,6 +542,7 @@ export const de = {
 
   order: {
     demoStore: 'Demo-Shop',
+    atbStore: 'ATB',
     chooseStore: 'Onlineshop',
     storeSheetTitle: (list: string) => `„${list}“ bestellen bei`,
     storeSheetHint:
@@ -590,7 +591,40 @@ export const de = {
     viewAtStore: 'Im Shop ansehen',
     done: 'Fertig',
     lastOrder: (date: string, number: string) => `Letzte Bestellung: ${date}, Nr.\u00A0${number}`,
+    lastCart: (date: string) => `Zuletzt in den Warenkorb des Shops gelegt: ${date}`,
+    signIn: {
+      title: (store: string) => `Bei ${store} anmelden`,
+      intro: (store: string) =>
+        `${store} nimmt Bestellungen ins eigene Konto dort an. Die Anmeldung läuft über die Telefonnummer: ${store} schickt einen Code per SMS, ein Passwort braucht es nicht.`,
+      privacy:
+        'Die Telefonnummer wird nicht gespeichert. Die Anmeldung wird verschlüsselt aufbewahrt und lässt sich jederzeit im Menü „Onlineshop“ beenden.',
+      phone: 'Telefonnummer',
+      phoneHint: 'Eine ukrainische Mobilnummer',
+      phoneInvalid: 'Eine ukrainische Mobilnummer eingeben: +380 und neun Ziffern.',
+      sendCode: 'Code senden',
+      sending: 'Code wird angefordert…',
+      codeSent: (phone: string) => `Eine SMS mit dem Code ist unterwegs an ${phone}.`,
+      code: 'Code aus der SMS',
+      codeInvalid: 'Die Ziffern aus der SMS eingeben.',
+      confirm: 'Anmelden',
+      confirming: 'Anmeldung läuft…',
+      otherPhone: 'Andere Nummer',
+    },
+    account: {
+      signedInAs: (label: string) => `Angemeldet als ${label}`,
+      signOut: (store: string) => `Bei ${store} abmelden`,
+      signedOut: (store: string) => `Bei ${store} abgemeldet.`,
+    },
+    inCart: {
+      title: (store: string) => `Im Warenkorb bei ${store}`,
+      text: (store: string) =>
+        `Die Bestellung auf der Website von ${store} abschließen: Lieferung wählen und Zahlung bei Erhalt.`,
+      open: (store: string) => `Warenkorb bei ${store} öffnen`,
+    },
     errors: {
+      accountRequired: 'Zum Bestellen erneut beim Shop anmelden.',
+      wrongCode: 'Der Code hat nicht gepasst. Bitte prüfen und erneut versuchen.',
+      signInExpired: 'Die Anmeldung ist abgelaufen. Einen neuen Code anfordern.',
       storeChanged:
         'Diese Liste wird jetzt bei einem anderen Shop bestellt oder bei keinem. Das Bestellformular erneut öffnen.',
       listChanged: 'Die Liste hat sich inzwischen geändert. Das Bestellformular erneut öffnen.',

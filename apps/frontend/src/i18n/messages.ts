@@ -627,6 +627,7 @@ const en = {
   order: {
     /** The built-in demo store, named in the page's language; every other store keeps its own name. */
     demoStore: 'Demo store',
+    atbStore: 'ATB',
     /** The Shopping page's ⋮ menu item that opens the store sheet. */
     chooseStore: 'Online store',
     storeSheetTitle: (list: string) => `Order ${list} from`,
@@ -679,7 +680,40 @@ const en = {
     viewAtStore: 'View it at the store',
     done: 'Done',
     lastOrder: (date: string, number: string) => `Last order: ${date}, #${number}`,
+    lastCart: (date: string) => `Last put in the store's cart: ${date}`,
+    signIn: {
+      title: (store: string) => `Sign in to ${store}`,
+      intro: (store: string) =>
+        `${store} takes orders into your own account there. Sign in with your phone: ${store} texts you a code, no password needed.`,
+      privacy:
+        'Your phone number is not kept. The sign-in is stored encrypted, and you can sign out any time from the Online store menu.',
+      phone: 'Phone number',
+      phoneHint: 'A Ukrainian mobile number',
+      phoneInvalid: 'Enter a Ukrainian mobile number: +380 and nine digits.',
+      sendCode: 'Send the code',
+      sending: 'Asking for a code…',
+      codeSent: (phone: string) => `A text with a code is on its way to ${phone}.`,
+      code: 'Code from the SMS',
+      codeInvalid: 'Enter the digits from the SMS.',
+      confirm: 'Sign in',
+      confirming: 'Signing in…',
+      otherPhone: 'Use another number',
+    },
+    account: {
+      signedInAs: (label: string) => `Signed in as ${label}`,
+      signOut: (store: string) => `Sign out of ${store}`,
+      signedOut: (store: string) => `Signed out of ${store}.`,
+    },
+    inCart: {
+      title: (store: string) => `In your ${store} cart`,
+      text: (store: string) =>
+        `Finish the order on ${store}'s site: choose the delivery, and payment on receipt.`,
+      open: (store: string) => `Open the ${store} cart`,
+    },
     errors: {
+      accountRequired: 'Sign in to the store again to order from it.',
+      wrongCode: 'That code did not work. Check it and try again.',
+      signInExpired: 'The sign-in timed out. Ask for a new code.',
       storeChanged:
         'This list is ordered from another store now, or from none. Open the order form again.',
       listChanged: 'The list changed meanwhile. Open the order form again.',

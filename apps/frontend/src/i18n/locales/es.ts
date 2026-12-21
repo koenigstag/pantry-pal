@@ -553,6 +553,7 @@ export const es = {
 
   order: {
     demoStore: 'Tienda de demostración',
+    atbStore: 'ATB',
     chooseStore: 'Tienda en línea',
     storeSheetTitle: (list: string) => `Pedir «${list}» a`,
     storeSheetHint:
@@ -601,7 +602,40 @@ export const es = {
     viewAtStore: 'Verlo en la tienda',
     done: 'Listo',
     lastOrder: (date: string, number: string) => `Último pedido: ${date}, n.º\u00A0${number}`,
+    lastCart: (date: string) => `Puesto en el carro de la tienda por última vez: ${date}`,
+    signIn: {
+      title: (store: string) => `Iniciar sesión en ${store}`,
+      intro: (store: string) =>
+        `${store} recibe los pedidos en tu propia cuenta. Inicia sesión con tu teléfono: ${store} te envía un código por SMS, sin contraseña.`,
+      privacy:
+        'Tu número no se guarda. La sesión se guarda cifrada, y puedes cerrarla cuando quieras desde el menú Tienda en línea.',
+      phone: 'Número de teléfono',
+      phoneHint: 'Un número de móvil ucraniano',
+      phoneInvalid: 'Escribe un número de móvil ucraniano: +380 y nueve cifras.',
+      sendCode: 'Enviar el código',
+      sending: 'Pidiendo el código…',
+      codeSent: (phone: string) => `Un SMS con el código va de camino a ${phone}.`,
+      code: 'Código del SMS',
+      codeInvalid: 'Escribe las cifras del SMS.',
+      confirm: 'Iniciar sesión',
+      confirming: 'Iniciando sesión…',
+      otherPhone: 'Otro número',
+    },
+    account: {
+      signedInAs: (label: string) => `Sesión iniciada con ${label}`,
+      signOut: (store: string) => `Cerrar sesión en ${store}`,
+      signedOut: (store: string) => `Sesión cerrada en ${store}.`,
+    },
+    inCart: {
+      title: (store: string) => `En tu carro de ${store}`,
+      text: (store: string) =>
+        `Termina el pedido en la web de ${store}: elige la entrega y el pago al recibirlo.`,
+      open: (store: string) => `Abrir el carro de ${store}`,
+    },
     errors: {
+      accountRequired: 'Vuelve a iniciar sesión en la tienda para pedir.',
+      wrongCode: 'Ese código no ha funcionado. Revísalo y vuelve a intentarlo.',
+      signInExpired: 'El inicio de sesión ha caducado. Pide un código nuevo.',
       storeChanged:
         'Esta lista se pide ahora a otra tienda, o a ninguna. Vuelve a abrir el formulario del pedido.',
       listChanged: 'La lista ha cambiado mientras tanto. Vuelve a abrir el formulario del pedido.',

@@ -689,6 +689,20 @@ has the providers and what the server does with an order.
   kept line is marked. Placed, the form gives way to the store's number, and the
   ordered entries arrive in the cart with the next pull: "Bought" puts them away
   once they are delivered.
+- **A store that orders into the user's own account** (ATB,
+  `StoreProviderInfo.requiresAccount`) asks them to sign in there first: the
+  order form opens on `StoreSignInForm` while `pantry.storeAccount(code)` is
+  `null` — the phone, normalised to `+380…` from however it was typed, then the
+  code from the store's SMS (`autocomplete="one-time-code"`) — and loads once
+  linked. An order the server refuses with `account-required` (the store signed
+  the user out) goes back to sign-in and then to the form as it was. The user's
+  accounts arrive with `GET .../stores` (`storeAccounts`); the store sheet shows
+  whose account a store uses and signs out of it.
+- **An order left in the store's cart** (`in-cart`) says so, and links to the
+  store's cart to finish it there: delivery, and payment on receipt.
+- **Store names**: the demo store and ATB are named by the catalog (`АТБ` in
+  Ukrainian and Russian, `ATB` elsewhere, `storeName`); any other store as it
+  names itself.
 - **Prices are minor units**, shown with `formatMoney`, which takes the
   currency's own number of decimals from `Intl`.
 - The service worker keeps a store's catalog, the order form and the orders out

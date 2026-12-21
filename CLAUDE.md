@@ -140,7 +140,9 @@ form maps each entry still to buy to one of the store's products, the user
 changes any match, and the server sends the order the way that store takes one
 — a provider per store in `apps/backend/src/stores/`. `STORE_PROVIDERS` names
 the stores a server offers; the built-in demo store is on by default outside
-production. What was ordered moves into the cart. Details in
+production. ATB, through its own website, orders into the user's own ATB cart,
+which they link by signing in with their phone; the session is kept encrypted
+under `STORE_SECRET_KEY`. What was ordered moves into the cart. Details in
 `apps/backend/CLAUDE.md` (Ordering from online stores).
 
 ### Push notifications

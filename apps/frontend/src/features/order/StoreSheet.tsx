@@ -1,5 +1,5 @@
-import type { ShoppingList } from '@pantry-pal/shared';
-import { Circle, CircleCheck } from 'lucide-react';
+import type { ShoppingList, StoreProviderInfo } from '@pantry-pal/shared';
+import { Circle, CircleCheck, LogOut } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import { useState, type ReactElement } from 'react';
 
@@ -48,6 +48,32 @@ const StoreChoices = observer(function StoreChoices({
   const t = messages.order;
 
   const current = pantry.storeFor(list.id)?.code ?? null;
+  const signedIn = pantry.storeProviders.flatMap((provider) => {
+    const account = provider.requiresAccount ? pantry.storeAccount(provider.code) : null;
+    return account === null ? [] : [{ provider, account }];
+  });
+
+  async function signOut(provider: StoreProviderInfo): Promise<void> {
+    setBusy(true);
+    setError(null);
+    const failure = await pantry.unlinkStoreAccount(provider.code);
+    setBusy(false);
+    if (failure !== null) {
+      setError(failure);
+      return;
+    }
+    notices.info(t.account.signedOut(storeName(provider)));
+  }
+
+  /** Whether a store is the list's, and whose account it orders into, as its second line. */
+  function hintFor(provider: StoreProviderInfo): string | undefined {
+    const account = signedIn.find((linked) => linked.provider.code === provider.code)?.account;
+    const parts = [
+      provider.code === current ? t.current : null,
+      account === undefined ? null : t.account.signedInAs(account.label),
+    ].filter((part) => part !== null);
+    return parts.length === 0 ? undefined : parts.join(' · ');
+  }
 
   async function choose(code: string | null): Promise<void> {
     if (code === current) {
@@ -83,7 +109,7 @@ const StoreChoices = observer(function StoreChoices({
             <SheetButton
               icon={provider.code === current ? CircleCheck : Circle}
               label={storeName(provider)}
-              hint={provider.code === current ? t.current : undefined}
+              hint={hintFor(provider)}
               unavailable={isBusy}
               onClick={() => void choose(provider.code)}
             />
@@ -99,6 +125,20 @@ const StoreChoices = observer(function StoreChoices({
           />
         </li>
       </ul>
+      {signedIn.length > 0 && (
+        <ul className="flex flex-col gap-2 border-t border-line pt-2">
+          {signedIn.map(({ provider }) => (
+            <li key={provider.code}>
+              <SheetButton
+                icon={LogOut}
+                label={t.account.signOut(storeName(provider))}
+                unavailable={isBusy}
+                onClick={() => void signOut(provider)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
       <CancelButton onClick={onClose} />
     </div>
   );

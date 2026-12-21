@@ -8,6 +8,7 @@ import {
   type StoreOrder,
   type StoreOrderDraft,
   type StoreProduct,
+  type StoreProviderInfo,
 } from '@pantry-pal/shared';
 import { CircleCheck, ExternalLink, Minus, Plus } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
@@ -32,18 +33,29 @@ import {
 } from './orderForm';
 import { ProductImage, ProductPickerSheet } from './ProductPickerSheet';
 import { storeName } from './storeName';
+import { StoreSignInForm } from './StoreSignInForm';
 
 const QUIET_BUTTON =
   'focus-ring h-10 cursor-pointer rounded-full px-4 text-sm font-medium text-ink-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-50';
 const PRIMARY_BUTTON =
   'focus-ring h-10 cursor-pointer rounded-full bg-accent px-5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
-/** The form loading, failed to load, filled in, or the order placed. */
+/**
+ * The form loading, failed to load, filled in, or the order placed — or, for a
+ * store that orders into the user's own account, signing in there first: before
+ * the form loads (`draft` null), or when the store has signed the user out, after
+ * which the form comes back as it was.
+ */
 type View =
   | { kind: 'loading' }
   | { kind: 'failed'; error: string }
+  | { kind: 'sign-in'; provider: StoreProviderInfo; draft: StoreOrderDraft | null }
   | { kind: 'form'; draft: StoreOrderDraft }
   | { kind: 'placed'; draft: StoreOrderDraft; order: StoreOrder };
+
+/** What a list's orders show as the last one: one the store took, or that waits in its cart. */
+const isSent = (order: StoreOrder): boolean =>
+  order.status === STORE_ORDER_STATUS.Placed || order.status === STORE_ORDER_STATUS.InCart;
 
 interface OrderDialogProps {
   /** The list to order; `null` keeps the dialog closed. */
@@ -62,6 +74,10 @@ interface OrderDialogProps {
  * Everything here needs the server. Each order carries an id made when the
  * form opens; an order whose answer never arrived is sent again under the same
  * id, so it is never placed twice, and a refused one gets a new id.
+ *
+ * A store that orders into the user's own account (ATB) asks them to sign in
+ * there first (`StoreSignInForm`), and the order then waits in their cart at
+ * the store, to be finished on its site.
  */
 export const OrderDialog = observer(function OrderDialog({
   list,
@@ -96,11 +112,15 @@ export const OrderDialog = observer(function OrderDialog({
     }
     setLines(initialLines(draft.value));
     setView({ kind: 'form', draft: draft.value });
-    setLastOrder(
-      orders.ok
-        ? (orders.value.find((order) => order.status === STORE_ORDER_STATUS.Placed) ?? null)
-        : null,
-    );
+    setLastOrder(orders.ok ? (orders.value.find(isSent) ?? null) : null);
+  }
+
+  /** Signed in at the store: the form loads, or comes back as it was. */
+  function linked(): void {
+    if (view.kind !== 'sign-in' || listId === null) return;
+    if (view.draft === null) void load(listId);
+    else setView({ kind: 'form', draft: view.draft });
+    setError(null);
   }
 
   // Every opening starts afresh, with a new order id.
@@ -112,6 +132,12 @@ export const OrderDialog = observer(function OrderDialog({
     setOrderId(createId());
     setPicking(null);
     setLastOrder(null);
+    const bound = pantry.storeFor(listId);
+    if (bound?.requiresAccount === true && pantry.storeAccount(bound.code) === null) {
+      setError(null);
+      setView({ kind: 'sign-in', provider: bound, draft: null });
+      return;
+    }
     void load(listId);
     // `load` reads the store, which is stable for the dialog's life.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -151,14 +177,25 @@ export const OrderDialog = observer(function OrderDialog({
       setView({ kind: 'placed', draft: view.draft, order: result.order });
       return;
     }
-    setError(result.error);
     if (!result.sameId) setOrderId(createId());
+    if (result.accountRequired) {
+      // Signed out at the store: sign in again, and the form comes back as it is.
+      setView({ kind: 'sign-in', provider: view.draft.provider, draft: view.draft });
+      return;
+    }
+    setError(result.error);
     if (result.unavailable.length > 0) {
       setLines((current) => markRefused(current, result.unavailable));
     }
   }
 
-  const provider = view.kind === 'form' || view.kind === 'placed' ? view.draft.provider : null;
+  const provider =
+    view.kind === 'form' || view.kind === 'placed'
+      ? view.draft.provider
+      : view.kind === 'sign-in'
+        ? view.provider
+        : null;
+  const account = provider?.requiresAccount === true ? pantry.storeAccount(provider.code) : null;
   const store = provider === null ? (list === null ? null : pantry.storeFor(list.id)) : provider;
   const title = store === null ? '' : t.title(storeName(store));
   const total = totalOf(lines);
@@ -195,6 +232,10 @@ export const OrderDialog = observer(function OrderDialog({
           <p aria-live="polite" className="py-16 text-center text-ink-muted">
             {pantry.isOnline ? t.loading : t.offline}
           </p>
+        )}
+
+        {view.kind === 'sign-in' && (
+          <StoreSignInForm key={view.provider.code} provider={view.provider} onLinked={linked} />
         )}
 
         {view.kind === 'failed' && (
@@ -262,9 +303,14 @@ export const OrderDialog = observer(function OrderDialog({
                   )}
                 </Field>
 
-                {lastOrder !== null && lastOrder.externalId !== null && (
+                {account !== null && (
+                  <p className="text-xs text-ink-muted">{t.account.signedInAs(account.label)}</p>
+                )}
+                {lastOrder !== null && (
                   <p className="text-xs text-ink-muted">
-                    {t.lastOrder(formatInstant(lastOrder.createdAt), lastOrder.externalId)}
+                    {lastOrder.externalId === null
+                      ? t.lastCart(formatInstant(lastOrder.createdAt))
+                      : t.lastOrder(formatInstant(lastOrder.createdAt), lastOrder.externalId)}
                   </p>
                 )}
 
@@ -466,11 +512,13 @@ function Placed({
     headingRef.current?.focus();
   }, []);
 
+  const inCart = order.status === STORE_ORDER_STATUS.InCart;
+
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <CircleCheck aria-hidden="true" className="size-12 text-success" strokeWidth={1.5} />
       <h3 ref={headingRef} tabIndex={-1} className="text-xl font-semibold focus:outline-none">
-        {t.placed}
+        {inCart ? t.inCart.title(storeLabel) : t.placed}
       </h3>
       {order.externalId !== null && (
         <p className="text-ink-muted">{t.placedNumber(storeLabel, order.externalId)}</p>
@@ -478,18 +526,30 @@ function Placed({
       <p className="text-lg font-semibold tabular-nums">
         {formatMoney(order.total, order.currency)}
       </p>
+      {inCart && <p className="max-w-md text-ink">{t.inCart.text(storeLabel)}</p>}
       <p className="max-w-md text-sm text-ink-muted">{t.placedCart}</p>
-      {order.externalUrl !== null && (
-        <a
-          href={order.externalUrl}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="focus-ring inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-soft"
-        >
-          {t.viewAtStore}
-          <ExternalLink aria-hidden="true" className="size-4" />
-        </a>
-      )}
+      {order.externalUrl !== null &&
+        (inCart ? (
+          <a
+            href={order.externalUrl}
+            target="_blank"
+            rel="noreferrer noopener"
+            className={cn(PRIMARY_BUTTON, 'inline-flex items-center gap-1.5')}
+          >
+            {t.inCart.open(storeLabel)}
+            <ExternalLink aria-hidden="true" className="size-4" />
+          </a>
+        ) : (
+          <a
+            href={order.externalUrl}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="focus-ring inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-soft"
+          >
+            {t.viewAtStore}
+            <ExternalLink aria-hidden="true" className="size-4" />
+          </a>
+        ))}
       <button type="button" onClick={onDone} className={cn(PRIMARY_BUTTON, 'mt-2 hidden md:block')}>
         {t.done}
       </button>

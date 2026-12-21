@@ -104,6 +104,10 @@ GET                    /households/:householdId/stores/:provider/products  ?q=; 
 PUT                    /households/:householdId/shopping-lists/:listId/store         provider, or null for none
 GET                    /households/:householdId/shopping-lists/:listId/order-draft   the order form; 60/min per account
 GET    POST            /households/:householdId/shopping-lists/:listId/orders        POST: sends an order; 10/min per account
+GET                    /me/store-accounts                             the caller's accounts at stores that order into one
+POST                   /me/store-accounts/:provider/sign-in           phone; the store texts a code; 5 per 10 min per account
+POST                   /me/store-accounts/:provider/confirm           code; links the account; 10 per 10 min per account
+DELETE                 /me/store-accounts/:provider                   forgets it
 GET                    /households/:householdId/sync/:collection      ?updatedAt=&id=&limit=&subItems=
 POST                   /households/:householdId/sync/:collection/push rows: items, entries only
 GET                    /households/:householdId/export                an .xlsx backup
@@ -963,9 +967,15 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
   order it was added, with a product to suggest and a few others
   (`STORE_ALTERNATIVES`). The suggestion is what the item was ordered as last
   time at this store (`store_product_links`, `matchedBy: remembered`) while the
-  store still sells it, else the store's first hit for the item's name that is
-  in stock (`search`), else none. One search per entry, four at a time. A list
-  with no store, or one the server no longer offers, is a 409 `store-changed`.
+  store still sells it, else the best of the store's hits for the item's name
+  that is in stock and shares a word with it (`search`), else none. A store's
+  own search may answer with anything rather than nothing — ATB found a mirror
+  for "Rice" and ranks condensed milk above milk — so the server takes a page
+  of hits and ranks them itself (`rankHits`): most words in common (endings
+  may differ, as in the demo store's search), then the plainer name, then the
+  store's order. One search per entry, four at a time, 45 seconds for the
+  whole form. A list with no store, or one the server no longer offers, is a
+  409 `store-changed`.
 - **Placing an order** (`POST .../orders`, `PlaceStoreOrderDto`), in order:
   1. The id is the client's. One that exists answers with that order as it
      stands — a replay after a lost answer — and on another list is a 409.
@@ -977,8 +987,10 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
   3. The order is recorded as `sending` and committed **before** the store is
      called, outside any transaction, so an order the store may have taken is
      never lost and no row stays locked while a store answers.
-  4. Taken: `placed` with the store's number and link, each item remembers its
-     product, and the entries ordered are ticked off — into the cart — through
+  4. Taken: `placed` with the store's number and link — or `in-cart`, waiting
+     in the user's own cart at a store that orders into their account, with a
+     link to finish it there — each item remembers its product, and the
+     entries ordered are ticked off — into the cart — through
      `ShoppingListsService.checkEntries`, which announces them and leaves an
      archived or deleted list alone. Refused (`StoreRejectedError`): `failed`
      with the store's words and a 502 `store-rejected`; unreachable or slower
@@ -1001,15 +1013,66 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
   (`StoreRequestContext`), and an order's display name, never an email.
 - **Rate limits** (`rate-limits.ts`): 60 searches and order forms a minute per
   account, and 10 orders.
-- **Not yet:** a real store. ATB comes first (atbmarket.com): its search
-  (`/sch?query=`) and cart (`POST /shop/cart/wquantity`, JSON with the shop and
-  product ids, behind a CSRF token and a session cookie) are its own site's,
-  sign-in is ATB ID by phone (OIDC at `mobapp.atbmarket.com`, the site's own
-  client), and its robots.txt keeps automated clients off `/sch`, `/shop/cart`,
-  `/login` and `/oidcauth`, allowing `/catalog` and `/product`. Prices depend on
-  the store a session picked (`shopid`). How our server may act on a user's ATB
-  account — and whether it fills the cart or also checks out — is the user's
-  decision, still open.
+- **Accounts at stores.** A store may order into the user's own account there
+  (`StoreProvider.signIn`, `StoreProviderInfo.requiresAccount`): ATB. Each user
+  links theirs by signing in through the server (`/me/store-accounts`): the
+  phone, which the store texts a code to, then the code. The provider's state
+  between the two, and the session after, are sealed by `SecretBox` — AES-256-GCM
+  under `STORE_SECRET_KEY` — into `store_accounts`; the phone itself is never
+  kept, only a masked label (`+380 •• ••• 45 67`). A sign-in waits
+  `STORE_SIGN_IN_MINUTES`; a wrong code is a 400 `wrong-code` and it waits on;
+  none waiting is a 409 `sign-in-expired`. Every call to such a store carries
+  the caller's session in its context (`StoreAccountSession`), and cookies the
+  store renewed are sealed and saved after it. Ordering without one is a 409
+  `account-required` before anything is recorded, and a session the store has
+  signed out is forgotten, with the same 409, so the user signs in again.
+  Starting a sign-in is limited to 5 per 10 minutes per account, since each
+  makes the store send an SMS.
+- **`STORE_SECRET_KEY`**: 32 random bytes, base64url. Required in production
+  while a store that signs in is offered; development generates one per
+  process, logged as a warning, which signs everyone out of their stores at
+  each restart. A new key makes every linked account unreadable, and they read
+  as not linked.
+- **ATB** (`providers/atb/`, chosen by the user on 2026-12-21) offers no API,
+  so the provider uses atbmarket.com as a browser would (`AtbHttp`: a cookie
+  jar, redirects followed by hand so each hop's cookies are kept, only ATB's
+  hosts ever called, Cloudflare's browser check reported as unreachable and
+  never attempted):
+  - **The catalog** is its search page (`/sch?query=`, `/ru/sch` for a reader of
+    Russian) and its product pages, read as the user where they linked their
+    account, so the prices are their branch's, else as a guest (ATB's default
+    branch, `shopid` 101332). A product's id is its page's slug; a page's
+    schema.org `Product` gives price, stock and the product id (`sku`), its
+    heading the name, its add-to-cart block the cart's ids. Products sold by
+    weight are priced per kilogram and ordered in whole kilograms.
+  - **Signing in** is ATB ID's own (OIDC at `mobapp.atbmarket.com`, the site's
+    own `browser` client): the site's sign-in link, the phone form
+    (`…/interaction/<uid>/phone`, `phone=+380…` and `rawPhone=(0XX) XXX XXXX`),
+    the code, and back to the site with its session — cookies. The code's form
+    was never seen, since that needs a real phone, so `findCodeForm` finds it by
+    shape: a field named for a code, or a row of one-digit fields.
+  - **An order goes into the user's ATB cart**, a product at a time: its page
+    (for the cart's ids and the CSRF token), then `POST /shop/cart/wquantity`
+    with JSON, as the site's scripts send it, the quantity added to what the
+    cart holds already (`GET /shop/cart/wcart`). The order is `in-cart`, with a
+    link to ATB's cart, where the user chooses delivery and payment on receipt.
+    A page still offering the sign-in link means ATB signed the session out
+    (`isSignedIn`). **Checking out from here waits** until the checkout page
+    has been seen in a linked account.
+  - **Pages in ATB's markup** are in `atb.fixtures.ts`, and the specs run the
+    parsers, the sign-in and the cart against a fake ATB.
+  - **Its robots.txt** keeps automated clients off `/sch`, `/shop/cart`,
+    `/login` and `/oidcauth`, allowing `/catalog` and `/product`; the user chose
+    to go ahead knowing it. The provider acts only for a user who signed in
+    themselves, one request per step a person would take.
+  - **ATB answers by network.** From this development environment, a request
+    that left through its HTTPS proxy got the search results, and the same
+    request leaving directly got the page without them, whatever its headers.
+    Check the search from the production host (`GET .../stores/atb/products?q=`)
+    before relying on it.
+  - **Not verified against a real account yet**: the code step, that a session
+    stays signed in, and that the cart filled here is the one the user sees on
+    ATB's site.
 - **The other candidates**, surveyed on 2026-12-20 with a few public GETs each:
   - **Silpo** has an official MCP server for buyers, `https://mcp.silpo.ua/mcp`,
     behind OAuth 2.1 with dynamic registration and PKCE (verified): the user

@@ -7,11 +7,12 @@ workspace-wide guidance.
 
 ## Status: implemented
 
-Thirty tables, the transaction layer, seed data, and repositories for users,
+Thirty-one tables, the transaction layer, seed data, and repositories for users,
 refresh tokens, households, members, locations, items (with their units), item events, units,
 categories, ingredients, recipes (with staples and cooks), the default storage spaces, shopping lists and their entries,
 the OAuth authorization server behind the backend's MCP endpoint, push
-notifications' devices and outbox, and orders from online stores.
+notifications' devices and outbox, and orders from online stores with users'
+accounts there.
 
 The initial migration has been applied to a real PostgreSQL 18 instance and the
 behaviour verified there: the `LEAST(...)` generated column, every CHECK
@@ -284,6 +285,13 @@ provider)`, tenancy by `(household_id, item_id)`), replaced by every order.
   in minor units included, and the total. It references its list by
   `(household_id, list_id)`; lists are soft-deleted, so that only cascades with
   the household, and the author is set null when their account goes.
+  **`store_accounts`** holds a user's own account at a store that orders into
+  one (ATB), one row per user and store: `pending` while a sign-in waits for the
+  code from the store's SMS (`expires_at` set, and only then:
+  `store_accounts_pending_expires`), `linked` after. `secret` is the backend's
+  sealed state — the sign-in's, then the store's session — which this package
+  never reads; the phone is not kept, only a masked `label`. It references
+  `users` alone, cascading: the account is the user's, not a household's.
 - **`push_outbox`** holds what members did that others may hear of, written in
   the write's own transaction and taken a whole group at a time by
   `claimReady`'s `DELETE … RETURNING`, so two runs take disjoint rows. Its item,
@@ -510,6 +518,10 @@ applied on PostgreSQL 16 over a database at `0012` holding recipes.
 `StoreOrdersRepository`), exactly as drizzle-kit generated them. Applied on
 PostgreSQL 16 to a database migrated from empty and seeded, and exercised
 through the backend's ordering routes; `drizzle-kit generate` reports no changes.
+
+`0015_store_accounts` adds `store_accounts` and widens `store_orders_status_check`
+to `in-cart`, exactly as drizzle-kit generated it; applied on PostgreSQL 16 over
+a database at `0014` and exercised through the backend's routes.
 
 ## Resolved: categories are a table
 

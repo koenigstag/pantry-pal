@@ -576,6 +576,7 @@ export const ru = {
 
   order: {
     demoStore: 'Демо-магазин',
+    atbStore: 'АТБ',
     chooseStore: 'Интернет-магазин',
     storeSheetTitle: (list: string) => `Откуда заказывать «${list}»`,
     storeSheetHint:
@@ -625,7 +626,40 @@ export const ru = {
     viewAtStore: 'Посмотреть в магазине',
     done: 'Готово',
     lastOrder: (date: string, number: string) => `Последний заказ: ${date}, №\u00A0${number}`,
+    lastCart: (date: string) => `Последний раз положено в корзину магазина: ${date}`,
+    signIn: {
+      title: (store: string) => `Вход в ${store}`,
+      intro: (store: string) =>
+        `${store} принимает заказы в ваш собственный аккаунт. Войдите по номеру телефона: ${store} пришлёт код в SMS, пароль не нужен.`,
+      privacy:
+        'Номер телефона не сохраняется. Вход хранится в зашифрованном виде, и выйти можно в любой момент в меню «Интернет-магазин».',
+      phone: 'Номер телефона',
+      phoneHint: 'Украинский мобильный номер',
+      phoneInvalid: 'Введите украинский мобильный номер: +380 и девять цифр.',
+      sendCode: 'Отправить код',
+      sending: 'Запрашиваем код…',
+      codeSent: (phone: string) => `SMS с кодом уже идёт на ${phone}.`,
+      code: 'Код из SMS',
+      codeInvalid: 'Введите цифры из SMS.',
+      confirm: 'Войти',
+      confirming: 'Входим…',
+      otherPhone: 'Другой номер',
+    },
+    account: {
+      signedInAs: (label: string) => `Вход: ${label}`,
+      signOut: (store: string) => `Выйти из ${store}`,
+      signedOut: (store: string) => `Вы вышли из ${store}.`,
+    },
+    inCart: {
+      title: (store: string) => `В корзине ${store}`,
+      text: (store: string) =>
+        `Завершите заказ на сайте ${store}: выберите доставку и оплату при получении.`,
+      open: (store: string) => `Открыть корзину ${store}`,
+    },
     errors: {
+      accountRequired: 'Войдите в магазин снова, чтобы заказать.',
+      wrongCode: 'Код не подошёл. Проверьте его и попробуйте ещё раз.',
+      signInExpired: 'Время на вход истекло. Запросите новый код.',
       storeChanged:
         'Этот список теперь заказывается в другом магазине или вообще без магазина. Откройте форму заказа снова.',
       listChanged: 'Тем временем список изменился. Откройте форму заказа снова.',

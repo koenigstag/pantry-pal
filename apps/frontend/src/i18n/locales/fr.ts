@@ -546,6 +546,7 @@ export const fr = {
 
   order: {
     demoStore: 'Magasin de démonstration',
+    atbStore: 'ATB',
     chooseStore: 'Magasin en ligne',
     storeSheetTitle: (list: string) => `Commander ${q(list)} chez`,
     storeSheetHint:
@@ -595,7 +596,41 @@ export const fr = {
     done: 'Terminé',
     lastOrder: (date: string, number: string) =>
       `Dernière commande\u00A0: ${date}, n°\u00A0${number}`,
+    lastCart: (date: string) =>
+      `Mis dans le panier du magasin pour la dernière fois\u00A0: ${date}`,
+    signIn: {
+      title: (store: string) => `Se connecter à ${store}`,
+      intro: (store: string) =>
+        `${store} prend les commandes dans votre propre compte. Connectez-vous avec votre téléphone\u00A0: ${store} vous envoie un code par SMS, sans mot de passe.`,
+      privacy:
+        'Votre numéro n’est pas conservé. La connexion est gardée chiffrée, et vous pouvez vous déconnecter à tout moment depuis le menu Magasin en ligne.',
+      phone: 'Numéro de téléphone',
+      phoneHint: 'Un numéro de mobile ukrainien',
+      phoneInvalid: 'Saisissez un numéro de mobile ukrainien\u00A0: +380 et neuf chiffres.',
+      sendCode: 'Envoyer le code',
+      sending: 'Demande du code…',
+      codeSent: (phone: string) => `Un SMS avec le code part vers ${phone}.`,
+      code: 'Code reçu par SMS',
+      codeInvalid: 'Saisissez les chiffres du SMS.',
+      confirm: 'Se connecter',
+      confirming: 'Connexion…',
+      otherPhone: 'Un autre numéro',
+    },
+    account: {
+      signedInAs: (label: string) => `Connecté avec ${label}`,
+      signOut: (store: string) => `Se déconnecter de ${store}`,
+      signedOut: (store: string) => `Déconnecté de ${store}.`,
+    },
+    inCart: {
+      title: (store: string) => `Dans votre panier ${store}`,
+      text: (store: string) =>
+        `Terminez la commande sur le site de ${store}\u00A0: choisissez la livraison et le paiement à la réception.`,
+      open: (store: string) => `Ouvrir le panier ${store}`,
+    },
     errors: {
+      accountRequired: 'Reconnectez-vous au magasin pour commander.',
+      wrongCode: 'Ce code n’a pas fonctionné. Vérifiez-le et réessayez.',
+      signInExpired: 'La connexion a expiré. Demandez un nouveau code.',
       storeChanged:
         'Cette liste se commande maintenant dans un autre magasin, ou dans aucun. Rouvrez le formulaire de commande.',
       listChanged: 'La liste a changé entre-temps. Rouvrez le formulaire de commande.',

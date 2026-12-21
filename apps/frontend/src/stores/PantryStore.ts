@@ -14,6 +14,7 @@ import {
   MAX_SHOPPING_LISTS_PER_HOUSEHOLD,
   PANTRY_EVENT,
   QUANTITY_UNIT_KIND,
+  STORE_ACCOUNT_ERROR,
   STORE_ORDER_ERROR,
   STORE_ORDER_STATUS,
   withSubItems,
@@ -39,6 +40,7 @@ import {
   type ShoppingList,
   type ShoppingListEntry,
   type ShoppingListStorePayload,
+  type StoreAccount,
   type StoreOrder,
   type StoreOrderDraft,
   type StoreOverview,
@@ -200,6 +202,12 @@ function storeError(error: unknown): string {
       return t.rejected(error.message);
     case STORE_ORDER_ERROR.StoreUnreachable:
       return t.unreachable;
+    case STORE_ORDER_ERROR.AccountRequired:
+      return t.accountRequired;
+    case STORE_ACCOUNT_ERROR.WrongCode:
+      return t.wrongCode;
+    case STORE_ACCOUNT_ERROR.SignInExpired:
+      return t.signInExpired;
     default:
       return error.status === 429 ? t.tooMany : toMessage(error);
   }
@@ -213,7 +221,14 @@ function storeError(error: unknown): string {
  */
 export type PlaceOrderResult =
   | { ok: true; order: StoreOrder }
-  | { ok: false; error: string; sameId: boolean; unavailable: readonly string[] };
+  | {
+      ok: false;
+      error: string;
+      sameId: boolean;
+      unavailable: readonly string[];
+      /** The store needs the user signed in to their account there, again or for the first time. */
+      accountRequired: boolean;
+    };
 
 const isActive = (item: PantryItem): boolean => item.status === ITEM_STATUS.Active;
 
@@ -282,6 +297,8 @@ export class PantryStore {
   storeProviders: readonly StoreProviderInfo[] = [];
   /** Each list bound to a store, by id: served over REST, not held by the mirror. */
   listStores: ReadonlyMap<string, string> = new Map();
+  /** The user's own accounts at stores that order into one, linked by signing in there. */
+  storeAccounts: readonly StoreAccount[] = [];
   shoppingLists: readonly ShoppingList[] = [];
   shoppingEntries: readonly ShoppingListEntry[] = NO_ENTRIES;
   /** Items that are not active but are on a shopping list: never in `items` at the same time. */
@@ -360,6 +377,7 @@ export class PantryStore {
         allItems: observableRef,
         storeProviders: observableRef,
         listStores: observableRef,
+        storeAccounts: observableRef,
       },
       { autoBind: true },
     );
@@ -463,6 +481,11 @@ export class PantryStore {
     return code === undefined
       ? null
       : (this.storeProviders.find((provider) => provider.code === code) ?? null);
+  }
+
+  /** The user's account at a store, while it is linked. */
+  storeAccount(provider: string): StoreAccount | null {
+    return this.storeAccounts.find((account) => account.provider === provider) ?? null;
   }
 
   get listedItemIds(): ReadonlySet<string> {
@@ -1097,6 +1120,41 @@ export class PantryStore {
     }
   }
 
+  /**
+   * Asks a store to text a sign-in code to `phone` (`+380…`), online. Returns
+   * the message to show, or `null` once the code is on its way.
+   */
+  async startStoreSignIn(provider: string, phone: string): Promise<string | null> {
+    try {
+      await this.api.startStoreSignIn(provider, phone);
+      return null;
+    } catch (error) {
+      return storeError(error);
+    }
+  }
+
+  /** Links the account with the code from the SMS, online. */
+  async confirmStoreSignIn(provider: string, code: string): Promise<WriteResult<StoreAccount>> {
+    try {
+      const account = await this.api.confirmStoreSignIn(provider, code);
+      this.applyStoreAccount(account);
+      return { ok: true, value: account };
+    } catch (error) {
+      return { ok: false, error: storeError(error) };
+    }
+  }
+
+  /** Forgets the user's account at a store, online. Returns the message to show, or `null`. */
+  async unlinkStoreAccount(provider: string): Promise<string | null> {
+    try {
+      await this.api.unlinkStoreAccount(provider);
+      this.dropStoreAccount(provider);
+      return null;
+    } catch (error) {
+      return toMessage(error);
+    }
+  }
+
   /** A store's catalog, searched, online. */
   async searchStore(provider: string, query: string): Promise<WriteResult<StoreProduct[]>> {
     const householdId = this.householdId;
@@ -1133,7 +1191,13 @@ export class PantryStore {
     const mirror = this.mirror;
     const householdId = this.householdId;
     if (mirror === null || householdId === null) {
-      return { ok: false, error: messages.errors.loadFailed, sameId: false, unavailable: [] };
+      return {
+        ok: false,
+        error: messages.errors.loadFailed,
+        sameId: false,
+        unavailable: [],
+        accountRequired: false,
+      };
     }
 
     try {
@@ -1145,15 +1209,25 @@ export class PantryStore {
           error: messages.order.errors.rejected(order.failure ?? ''),
           sameId: false,
           unavailable: [],
+          accountRequired: false,
         };
       }
       return { ok: true, order };
     } catch (error) {
       if (!(error instanceof ApiError)) {
         // No answer at all: the store may have the order, so the same one goes again.
-        return { ok: false, error: toMessage(error), sameId: true, unavailable: [] };
+        return {
+          ok: false,
+          error: toMessage(error),
+          sameId: true,
+          unavailable: [],
+          accountRequired: false,
+        };
       }
       if (error.code === STORE_ORDER_ERROR.StoreChanged) void this.refreshStores(householdId);
+      const accountRequired = error.code === STORE_ORDER_ERROR.AccountRequired;
+      // The server forgot an account the store signed out; so does this device.
+      if (accountRequired) this.dropStoreAccount(dto.provider);
       const unavailable = error.body.productIds;
       return {
         ok: false,
@@ -1163,6 +1237,7 @@ export class PantryStore {
         unavailable: Array.isArray(unavailable)
           ? unavailable.filter((id): id is string => typeof id === 'string')
           : [],
+        accountRequired,
       };
     }
   }
@@ -1545,6 +1620,19 @@ export class PantryStore {
         provider === null ? [] : [[listId, provider] as const],
       ),
     );
+    // A server from before accounts leaves them out.
+    this.storeAccounts = overview.accounts ?? [];
+  }
+
+  private applyStoreAccount(account: StoreAccount): void {
+    this.storeAccounts = [
+      ...this.storeAccounts.filter((held) => held.provider !== account.provider),
+      account,
+    ];
+  }
+
+  private dropStoreAccount(provider: string): void {
+    this.storeAccounts = this.storeAccounts.filter((held) => held.provider !== provider);
   }
 
   private applyListStore(listId: string, provider: string | null): void {

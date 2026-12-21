@@ -33,6 +33,7 @@ import {
   type ShoppingListEntry,
   type ShoppingLists,
   type ShoppingListStore,
+  type StoreAccount,
   type StoreOrder,
   type StoreOrderDraft,
   type StoreOverview,
@@ -232,6 +233,24 @@ export const pantryApi = {
       method: 'POST',
       body: JSON.stringify(dto),
     }),
+
+  /** Asks a store that signs in by phone to text a code; the sign-in then waits for it. */
+  startStoreSignIn: (provider: string, phone: string): Promise<void> =>
+    request<void>(`/me/store-accounts/${encodeURIComponent(provider)}/sign-in`, {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    }),
+
+  /** The code from the store's SMS: the account is linked. */
+  confirmStoreSignIn: (provider: string, code: string): Promise<StoreAccount> =>
+    request<StoreAccount>(`/me/store-accounts/${encodeURIComponent(provider)}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+
+  /** Forgets the caller's account at a store. */
+  unlinkStoreAccount: (provider: string): Promise<void> =>
+    request<void>(`/me/store-accounts/${encodeURIComponent(provider)}`, { method: 'DELETE' }),
 
   /** The stores the server orders from, and which lists have one. */
   storeOverview: (householdId: string): Promise<StoreOverview> =>
