@@ -702,6 +702,7 @@ export const ru = {
       discard: (name: string) => `Выброшено: «${name}»`,
       updateUnit: (name: string) => `«${name}», одна штука`,
       moveItem: (name: string, space: string) => `Переложить «${name}» → ${space}`,
+      updateItem: (name: string) => `«${name}»: что это`,
       addToList: (name: string, list: string) => `Добавить «${name}» в список «${list}»`,
       checkEntry: (name: string) => `В корзине: «${name}»`,
       uncheckEntry: (name: string) => `Снова купить: «${name}»`,
@@ -717,6 +718,9 @@ export const ru = {
       newItem: 'новый',
       toBuy: (amount: string) => `купить ${amount}`,
       restocked: (amount: string) => `${amount} вернётся на полку`,
+      ingredient: 'указан ингредиент',
+      edible: 'еда или напиток',
+      notEdible: 'не еда',
     },
     errors: {
       unavailable: 'На этом сервере помощник недоступен.',

@@ -655,6 +655,7 @@ export const fr = {
       discard: (name: string) => `Jeté : ${q(name)}`,
       updateUnit: (name: string) => `${q(name)}, l’un d’eux`,
       moveItem: (name: string, space: string) => `Déplacer ${q(name)} → ${space}`,
+      updateItem: (name: string) => `${q(name)}\u00A0: ce que c’est`,
       addToList: (name: string, list: string) => `Mettre ${q(name)} sur ${q(list)}`,
       checkEntry: (name: string) => `Dans le panier : ${q(name)}`,
       uncheckEntry: (name: string) => `Encore à acheter : ${q(name)}`,
@@ -670,6 +671,9 @@ export const fr = {
       newItem: 'nouveau',
       toBuy: (amount: string) => `${amount} à acheter`,
       restocked: (amount: string) => `${amount} de retour en réserve`,
+      ingredient: 'ingrédient indiqué',
+      edible: 'aliment ou boisson',
+      notEdible: 'pas un aliment',
     },
     errors: {
       unavailable: 'L’assistant n’est pas disponible sur ce serveur.',

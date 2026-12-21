@@ -739,6 +739,7 @@ const en = {
       discard: (name: string) => `Thrown out: “${name}”`,
       updateUnit: (name: string) => `“${name}”: one of them`,
       moveItem: (name: string, space: string) => `Move “${name}” to ${space}`,
+      updateItem: (name: string) => `“${name}”: what it is`,
       addToList: (name: string, list: string) => `Put “${name}” on ${list}`,
       checkEntry: (name: string) => `In the basket: “${name}”`,
       uncheckEntry: (name: string) => `Still to buy: “${name}”`,
@@ -755,6 +756,9 @@ const en = {
       newItem: 'new',
       toBuy: (amount: string) => `${amount} to buy`,
       restocked: (amount: string) => `${amount} back on the shelf`,
+      ingredient: 'ingredient set',
+      edible: 'food or drink',
+      notEdible: 'not food',
     },
     errors: {
       unavailable: 'The assistant isn’t available on this server.',

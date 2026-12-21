@@ -650,6 +650,7 @@ export const de = {
       discard: (name: string) => `Weggeworfen: „${name}“`,
       updateUnit: (name: string) => `„${name}“, ein Stück davon`,
       moveItem: (name: string, space: string) => `„${name}“ umräumen → ${space}`,
+      updateItem: (name: string) => `„${name}“: was es ist`,
       addToList: (name: string, list: string) => `„${name}“ auf „${list}“ setzen`,
       checkEntry: (name: string) => `Im Korb: „${name}“`,
       uncheckEntry: (name: string) => `Wieder zu kaufen: „${name}“`,
@@ -665,6 +666,9 @@ export const de = {
       newItem: 'neu',
       toBuy: (amount: string) => `${amount} kaufen`,
       restocked: (amount: string) => `${amount} zurück ins Lager`,
+      ingredient: 'Zutat festgelegt',
+      edible: 'Lebensmittel oder Getränk',
+      notEdible: 'kein Lebensmittel',
     },
     errors: {
       unavailable: 'Auf diesem Server gibt es keinen Assistenten.',

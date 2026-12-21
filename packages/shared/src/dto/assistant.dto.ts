@@ -205,6 +205,21 @@ export class AssistantMoveItemDto extends AssistantActionDto {
   locationId!: string;
 }
 
+/** `update-item`: `null` leaves a field as it is; the server refuses one that changes nothing. */
+export class AssistantUpdateItemDto extends AssistantActionDto {
+  @IsUUID()
+  itemId!: string;
+
+  @IsNullable()
+  @IsString()
+  @Length(1, MAX_INGREDIENT_ID_LENGTH)
+  ingredientId!: string | null;
+
+  @IsNullable()
+  @IsBoolean()
+  isEdible!: boolean | null;
+}
+
 export class AssistantNewListItemDto {
   @Trim()
   @IsString()
@@ -276,6 +291,7 @@ export const ASSISTANT_ACTION_DTOS = [
   { name: ASSISTANT_ACTION.Discard, value: AssistantTakeDto },
   { name: ASSISTANT_ACTION.UpdateUnit, value: AssistantUpdateUnitDto },
   { name: ASSISTANT_ACTION.MoveItem, value: AssistantMoveItemDto },
+  { name: ASSISTANT_ACTION.UpdateItem, value: AssistantUpdateItemDto },
   { name: ASSISTANT_ACTION.AddToList, value: AssistantAddToListDto },
   { name: ASSISTANT_ACTION.CheckEntry, value: AssistantCheckEntryDto },
   { name: ASSISTANT_ACTION.BuyEntry, value: AssistantEntryDto },
