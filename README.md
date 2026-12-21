@@ -43,7 +43,7 @@ admin API for units and default locations — is described in
 
 ## Prerequisites
 
-Node is pinned in `.nvmrc` (24.21.0 LTS):
+Node is pinned in `.nvmrc` (24.24.0 LTS):
 
 ```bash
 nvm use

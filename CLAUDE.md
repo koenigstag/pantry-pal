@@ -203,9 +203,13 @@ in the cache key.
 - **oxlint and oxfmt — not ESLint or Prettier.** Configs are `.oxlintrc.json`
   and `.oxfmtrc.json`. Both are Rust-based and run in well under a second.
   Disabled rules carry a reason in the config; keep that habit.
-- **Node is pinned** to 24.21.0 (`.nvmrc`), declared in every package's
+- **Node is pinned** to 24.24.0 (`.nvmrc`), declared in every package's
   `engines`, and **enforced** by `engineStrict: true` in `pnpm-workspace.yaml` —
-  a mismatched Node version fails `pnpm install` outright.
+  a mismatched Node version fails `pnpm install` outright. 24.24.0 is the
+  December 2026 security release; the minimum moved up with it, so nothing
+  builds on a Node that lacks its TLS, HTTP/2 and llhttp fixes (the backend
+  fetches recipe pages from servers it does not control). The production
+  server runs the same `node:24.24.0-bookworm` image.
 - **pnpm 11**, declared once via `packageManager` at the root. Do not duplicate
   that field into sub-packages.
 - `allowBuilds` in `pnpm-workspace.yaml` allowlists install scripts (pnpm >= 10
