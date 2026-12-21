@@ -17,6 +17,13 @@ always wins: once Open Food Facts has one, the names here only add synonyms.
   then checked by script (complete, Cyrillic, no stress marks, lowercase) and
   reviewed by hand: a random sample and every entry the translation marked
   uncertain, mostly obscure fish, shellfish and varieties.
+- **`uk`** covers every imported ingredient the taxonomy had no Ukrainian name
+  for (3,802 of 4,422), and **`ru`** gained the 210 the taxonomy added since.
+  Machine translated on 2026-12-21 from the English names, with the Russian,
+  German and French names and the parents as context, then checked by script
+  (complete, Cyrillic, no stress marks, no `ы`/`э`/`ъ`/`ё` and no common Russian
+  words in Ukrainian, lowercase, keys sorted) and spot-checked by hand. Six
+  obscure entries (rare fish, an unidentified leaf) are transliterations.
 - **Edit by hand** where a name is wrong; nothing regenerates these files.
 
 `ingredient-overrides.<language>.json`, in the same shape, holds the few names
