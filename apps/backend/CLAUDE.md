@@ -1115,17 +1115,22 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
       unavailable (`unsoldProductPage` in the fixtures is one).
     - **The minimum holds for pickup too.** Below 199 UAH the cart page hides
       "Оформити замовлення" and says "Мінімальна сума замовлення - 199 Грн";
-      `/shop/checkout/index` then loads, but without its submit button.
+      `/shop/checkout/index` then loads, but without its submit button. From
+      199 up the cart shows the link, and the checkout page its submit,
+      `<button type="submit" class="cart-total__order-link js-submit">`.
     - **The checkout page**, read and not sent: one form,
       `POST /shop/checkout/index` with `_csrf-shop`:
-      - `CustomerForm[phone|name|email]`, and `RecipientForm[name|phone]`
+      - `CustomerForm[phone|name|email]` — the phone filled in, the name
+        required (`data-require="1"`, at most 30 characters) and empty in an
+        account that never gave ATB one — and `RecipientForm[name|phone]`
         for someone else to collect it;
       - `OrderForm[date]`, a day's midnight in Kyiv as a Unix time, today or
         tomorrow, and `OrderForm[time]`, a slot in seconds of that day
         (`32400-36000` is 9:00–10:00), whose options come from
         `POST /shop/checkout/wtime` (`checkdata` the date, `min_delivery`,
         `work_hours`, `delivery_service`, the CSRF param): none are left for
-        today late in the evening;
+        today late in the evening, and at midnight the new day's open, 9:00
+        to 22:00 at that store;
       - `checkout-choice`, what to do about a missing product: 1 replace it
         with a similar one without calling, 2 remove it, 3 call (the default);
       - `OrderForm[note]`, and `OrderForm[paymethod]`: `abank`, "Оплата на
@@ -1138,6 +1143,13 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
       hides `cash` while tomorrow is chosen, and tomorrow while `cash` is: an
       order paid on receipt is collected the day it is placed, while that day
       still has slots.
+    - **ATB's search can turn on Cloudflare's check.** After about a dozen
+      searches within a few minutes from this environment, `/sch` answered 403
+      with Cloudflare's challenge, which the provider reports as
+      `store-unreachable`; product pages and the catalog
+      (`/catalog/398-moloko`, which robots.txt allows) still answered. It
+      still held five minutes later. The order form searches once per entry,
+      so a long list can trip it.
     - Not tried yet: sending the checkout and what follows it, and how long a
       session lasts.
 - **The other candidates**, surveyed on 2026-12-20 with a few public GETs each:
