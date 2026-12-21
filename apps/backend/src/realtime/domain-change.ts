@@ -53,6 +53,8 @@ export type DomainChange =
       readonly householdId: string;
       readonly ids: string[];
     }
+  /** Recipes are served in each reader's language, so only the household is named. */
+  | { readonly type: 'recipes.changed'; readonly householdId: string }
   /** A list bound to an online store, or unbound: not part of the list's wire shape. */
   | {
       readonly type: 'shopping-list.store-changed';

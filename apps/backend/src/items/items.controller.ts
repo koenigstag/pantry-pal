@@ -12,7 +12,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import type { PantryItem } from '@pantry-pal/shared';
+import type { ItemIngredientsResult, PantryItem } from '@pantry-pal/shared';
 import {
   AddSubItemsDto,
   CreatePantryItemDto,
@@ -46,6 +46,13 @@ export class ItemsController {
     @Body() dto: CreatePantryItemDto,
   ): Promise<PantryItem> {
     return this.items.create(membership, dto);
+  }
+
+  /** Tags the active food and drink without an ingredient by their names. */
+  @Post('ingredients')
+  @HttpCode(HttpStatus.OK)
+  tagIngredients(@CurrentMembership() membership: Membership): Promise<ItemIngredientsResult> {
+    return this.items.tagIngredients(membership);
   }
 
   @Get(':itemId')

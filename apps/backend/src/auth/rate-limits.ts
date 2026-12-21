@@ -57,6 +57,21 @@ export const PUSH_TEST_REQUESTS = {
 };
 
 /**
+ * `@Throttle` options for importing recipes, per account: each import makes the
+ * server fetch a page, which must not become a way to send it at a site in bulk.
+ */
+export const RECIPE_IMPORTS = {
+  default: {
+    limit: 20,
+    ttl: MINUTE,
+    getTracker: (request: object): string => {
+      const { user, ip } = request as PantryRequest;
+      return user === undefined ? `address:${ip ?? 'unknown'}` : `user:${user.id}`;
+    },
+  },
+};
+
+/**
  * `@Throttle` options for a store's catalog, searched and priced, per account:
  * each request is a call to the store on the server's name, and an order form
  * searches once per entry. Plenty for typing into a search box (the frontend

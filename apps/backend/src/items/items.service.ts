@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   CategoriesRepository,
+  IngredientsRepository,
   ItemEventsRepository,
   ItemsRepository,
   LocationsRepository,
@@ -31,6 +32,7 @@ import {
   MAX_ITEM_QUANTITY,
   QUANTITY_UNIT_KIND,
   type ItemEventType,
+  type ItemIngredientsResult,
   type PantryItem,
 } from '@pantry-pal/shared';
 import {
@@ -43,6 +45,7 @@ import {
 } from '@pantry-pal/shared/dto';
 
 import type { Membership } from '../common/request-context';
+import { IngredientNameIndex } from '../ingredients/ingredient-name-index';
 import { PushActivity } from '../push/push-activity';
 import { ChangeFeed } from '../realtime/change-feed';
 import { toShoppingListEntry } from '../shopping-lists/shopping-list.mapper';
@@ -110,10 +113,12 @@ export class ItemsService {
     private readonly locations: LocationsRepository,
     private readonly units: UnitsRepository,
     private readonly categories: CategoriesRepository,
+    private readonly ingredients: IngredientsRepository,
     private readonly shoppingLists: ShoppingListsRepository,
     private readonly shoppingEntries: ShoppingListEntriesRepository,
     private readonly changes: ChangeFeed,
     private readonly push: PushActivity,
+    private readonly ingredientNames: IngredientNameIndex,
   ) {}
 
   /** Active items unless `status` says otherwise; most urgent first. */
@@ -149,6 +154,11 @@ export class ItemsService {
     assertSizePair(sizeValue, sizeUnit);
     await this.assertUnits(dto.unit, sizeUnit);
     const isEdible = await this.resolveEdible(dto.category, dto.isEdible);
+    // Food and drink the client named no ingredient for take the one their name
+    // says they are, so recipes can count them; anything else stays untagged.
+    const ingredientId =
+      dto.ingredientId ?? (isEdible ? await this.ingredientNames.matchItemName(dto.name) : null);
+    if (dto.ingredientId != null) await this.assertIngredient(dto.ingredientId);
     await this.lockLocation(householdId, dto.locationId);
     if (defaultShoppingListId !== null) {
       await this.lockShoppingList(householdId, defaultShoppingListId);
@@ -161,6 +171,7 @@ export class ItemsService {
       locationId: dto.locationId,
       category: dto.category,
       isEdible,
+      ingredientId,
       unit: dto.unit,
       sizeValue,
       sizeUnit,
@@ -189,6 +200,31 @@ export class ItemsService {
     const item = toPantryItem(row);
     this.changes.publish({ type: 'item.created', item });
     return item;
+  }
+
+  /**
+   * Tags every active food or drink item that names no ingredient with the one
+   * its name says it is (`IngredientNameIndex`): a patch each, so history and
+   * broadcasts hold as for any edit. Items nothing matches stay as they are.
+   */
+  @Transactional()
+  async tagIngredients(membership: Membership): Promise<ItemIngredientsResult> {
+    const rows = await this.items.list(membership.householdId, { status: ITEM_STATUS.Active });
+    const untagged = rows.filter((row) => row.isEdible && row.ingredientId === null);
+    const matches = await Promise.all(
+      untagged.map((row) => this.ingredientNames.matchItemName(row.name)),
+    );
+
+    let tagged = 0;
+    for (const [index, row] of untagged.entries()) {
+      const ingredientId = matches[index];
+      if (ingredientId == null) continue;
+      // One item at a time, each under its own lock, as a patch would be.
+      // oxlint-disable-next-line no-await-in-loop
+      await this.update(membership, row.id, { ingredientId });
+      tagged += 1;
+    }
+    return { tagged, untagged: untagged.length - tagged };
   }
 
   /**
@@ -226,6 +262,7 @@ export class ItemsService {
               dto.isEdible,
               before.isEdible,
             ),
+      ingredientId: dto.ingredientId,
       quantity: dto.quantity,
       unit: dto.unit,
       sizeValue: dto.sizeValue,
@@ -246,6 +283,9 @@ export class ItemsService {
     assertSizePair(sizeValue, sizeUnit);
 
     await this.assertUnits(changes.unit && patch.unit, changes.sizeUnit && sizeUnit);
+    if (changes.ingredientId !== undefined && typeof patch.ingredientId === 'string') {
+      await this.assertIngredient(patch.ingredientId);
+    }
     if (changes.locationId !== undefined && patch.locationId !== undefined) {
       await this.lockLocation(householdId, patch.locationId);
     }
@@ -605,6 +645,16 @@ export class ItemsService {
    * `items_unit_count_fk`, so the client gets a message naming its mistake
    * rather than a constraint name. A unit left `undefined` is not being written.
    */
+  /**
+   * Ingredients are never deleted, so knowing one exists is enough: no lock. The
+   * foreign key is the safety net all the same.
+   */
+  private async assertIngredient(id: string): Promise<void> {
+    if (!(await this.ingredients.exists(id))) {
+      throw new BadRequestException(`Unknown ingredient: ${id}`);
+    }
+  }
+
   private async assertUnits(
     unit: string | undefined,
     sizeUnit: string | null | undefined,

@@ -358,6 +358,12 @@ export class PantryGateway
         });
         break;
 
+      case 'recipes.changed':
+        server
+          .to(householdRoom(change.householdId))
+          .emit(PANTRY_EVENT.RecipesChanged, { householdId: change.householdId });
+        break;
+
       case 'shopping-list.store-changed':
         server.to(householdRoom(change.householdId)).emit(PANTRY_EVENT.ShoppingListStoreChanged, {
           householdId: change.householdId,

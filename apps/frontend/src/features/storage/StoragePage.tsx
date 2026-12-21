@@ -6,6 +6,7 @@ import { Navigate, Outlet, useNavigate } from 'react-router';
 
 import { messages } from '../../i18n/messages';
 import { usePantryStore } from '../../stores/StoreContext';
+import { cn } from '../../ui/cn';
 import type { MenuItem } from '../../ui/Menu';
 import { SwipePager } from '../../ui/SwipePager';
 import { AssistantDialog } from '../assistant/AssistantDialog';
@@ -21,7 +22,7 @@ import { LocationEditorDialog } from './LocationEditorDialog';
 import { locationName } from './locationName';
 import { LocationTabs } from './LocationTabs';
 import { StorageHeader } from './StorageHeader';
-import { SelectionBar, SortControl } from './StorageToolbar';
+import { AddItemButton, IngredientFilter, SelectionBar, SortControl } from './StorageToolbar';
 import { useStorageParams } from './useStorageParams';
 
 type OpenSheet =
@@ -76,6 +77,7 @@ export const StoragePage = observer(function StoragePage(): ReactElement {
   );
   const openRemoveSheet = useCallback((item: PantryItem) => setSheet({ kind: 'remove', item }), []);
   const openListPicker = useCallback((pick: ListPick) => setSheet({ kind: 'pick-list', pick }), []);
+  const openAddDialog = useCallback(() => setSheet({ kind: 'add' }), []);
   const closeSheet = useCallback(() => setSheet(NO_SHEET), []);
   const clearSelection = useCallback(() => setSelection(null), []);
   const outletContext = useMemo<StorageOutletContext>(
@@ -108,10 +110,13 @@ export const StoragePage = observer(function StoragePage(): ReactElement {
   }
 
   const isSearching = query.trim() !== '';
-  /** What a space shows now: its items, searched and sorted as the page asks. */
+  const { withoutIngredient } = params;
+  // Searching, or showing only the items without an ingredient: either hides some.
+  const isFiltering = isSearching || withoutIngredient;
+  /** What a space shows now: its items, searched, filtered and sorted as the page asks. */
   const visibleItemsIn = (id: string): readonly PantryItem[] =>
     sortItems(
-      filterItems(pantry.itemsIn(id), query),
+      filterItems(pantry.itemsIn(id), query, withoutIngredient),
       params.sort,
       params.direction,
       pantry.unitLabel,
@@ -124,21 +129,37 @@ export const StoragePage = observer(function StoragePage(): ReactElement {
       ? new Set(visibleItems.filter((item) => selection.ids.has(item.id)).map((item) => item.id))
       : NOTHING_SELECTED;
 
-  const matchCounts = isSearching
+  const matchCounts = isFiltering
     ? new Map(
         pantry.locations.map((candidate) => [
           candidate.id,
-          filterItems(pantry.itemsIn(candidate.id), query).length,
+          filterItems(pantry.itemsIn(candidate.id), query, withoutIngredient).length,
         ]),
       )
     : null;
+  /**
+   * The spaces the tabs offer, and a swipe pages through: while searching, only
+   * those holding a match. With none anywhere there are no tabs at all.
+   */
+  const shownLocations =
+    matchCounts === null
+      ? pantry.locations
+      : pantry.locations.filter((candidate) => (matchCounts.get(candidate.id) ?? 0) > 0);
+  const isShown = shownLocations.includes(location);
+  /**
+   * A search that leaves the open space without a match moves on to the first
+   * space holding one, so the page never shows a space whose tab is hidden. Not
+   * while an item's details are open over the list: they stay where they are,
+   * and the move waits until they close.
+   */
+  const searchTarget = !isShown && params.itemId === undefined ? shownLocations[0] : undefined;
 
   const menuItems: MenuItem[] = [
     {
       key: 'add',
       label: messages.storage.addItem,
       icon: PackagePlus,
-      onSelect: () => setSheet({ kind: 'add' }),
+      onSelect: openAddDialog,
     },
     {
       key: 'select-all',
@@ -175,6 +196,10 @@ export const StoragePage = observer(function StoragePage(): ReactElement {
     // pager below fills what the header leaves and a swipe between spaces takes the whole
     // page area rather than only the rows of cards.
     <div className="flex min-h-[calc(100dvh-var(--spacing-tab-bar))] flex-col md:min-h-dvh">
+      {searchTarget !== undefined && (
+        // An element, not an early return, so the header and its search field stay mounted.
+        <Navigate replace to={params.locationLink(searchTarget.id)} />
+      )}
       <StorageHeader
         query={query}
         onQueryChange={setQuery}
@@ -183,13 +208,15 @@ export const StoragePage = observer(function StoragePage(): ReactElement {
         menuItems={menuItems}
         onAssistant={() => setSheet({ kind: 'assistant' })}
       >
-        <LocationTabs
-          locations={pantry.locations}
-          activeLocationId={location.id}
-          link={params.locationLink}
-          matchCounts={matchCounts}
-          onEditLocations={() => setSheet({ kind: 'locations' })}
-        />
+        {shownLocations.length > 0 && (
+          <LocationTabs
+            locations={shownLocations}
+            activeLocationId={location.id}
+            link={params.locationLink}
+            matchCounts={matchCounts}
+            onEditLocations={() => setSheet({ kind: 'locations' })}
+          />
+        )}
       </StorageHeader>
 
       <section className="mx-auto flex w-full max-w-7xl flex-1 flex-col pt-3">
@@ -208,10 +235,14 @@ export const StoragePage = observer(function StoragePage(): ReactElement {
           ) : (
             <>
               <p aria-live="polite" className="text-sm text-ink-muted">
-                {isSearching
+                {isFiltering
                   ? messages.storage.matchCount(visibleItems.length)
                   : messages.storage.itemCount(visibleItems.length)}
               </p>
+              <IngredientFilter
+                pressed={withoutIngredient}
+                onToggle={params.toggleWithoutIngredient}
+              />
               <SortControl
                 sort={params.sort}
                 direction={params.direction}
@@ -230,7 +261,8 @@ export const StoragePage = observer(function StoragePage(): ReactElement {
           the rows of cards.
         */}
         <SwipePager
-          pages={pantry.locations}
+          // Exactly what the tabs offer; the open space alone while it has no tab of its own.
+          pages={isShown ? shownLocations : [location]}
           active={location}
           // Where that space's tab leads, so a swipe and a tap end up the same.
           onSwipe={(id) => void navigate(params.locationLink(id))}
@@ -240,10 +272,17 @@ export const StoragePage = observer(function StoragePage(): ReactElement {
             const spaceItems = isOpen ? visibleItems : visibleItemsIn(space.id);
 
             return (
-              <div className="px-4 pb-6 md:px-8">
-                {isSearching && spaceItems.length === 0 ? (
+              // Room below the last row for the floating + to clear it, while it shows.
+              <div className={cn('px-4 md:px-8', isFiltering ? 'pb-6' : 'pb-24')}>
+                {isFiltering && spaceItems.length === 0 ? (
                   <p className="py-16 text-center text-ink-muted">
-                    {messages.storage.noMatches(query.trim(), locationName(space))}
+                    {!isSearching
+                      ? shownLocations.length === 0
+                        ? messages.storage.allHaveIngredientsAnywhere
+                        : messages.storage.allHaveIngredients(locationName(space))
+                      : shownLocations.length === 0
+                        ? messages.storage.noMatchesAnywhere(query.trim())
+                        : messages.storage.noMatches(query.trim(), locationName(space))}
                   </p>
                 ) : (
                   <ItemGrid
@@ -254,15 +293,28 @@ export const StoragePage = observer(function StoragePage(): ReactElement {
                     }
                     onToggleSelected={toggleSelected}
                     onRemove={openRemoveSheet}
-                    // An empty space shows only the plus card. Search results don't: a new item
-                    // would not be among them.
-                    onAdd={isSearching ? undefined : () => setSheet({ kind: 'add' })}
+                    // An empty space shows only the plus card. Search and filter results don't: a
+                    // new item would not be among them.
+                    onAdd={isFiltering ? undefined : openAddDialog}
                   />
                 )}
               </div>
             );
           }}
         </SwipePager>
+
+        {!isFiltering && (
+          // The floating +, over the items in the list's bottom corner. Sticky, so it
+          // stays in view above the phone's tab bar however far the list scrolls, and
+          // never leaves the list for the edge of a wide screen; its wrapper has no
+          // height, so it takes no room of its own. Left out of search results, like
+          // the plus card: a new item would not be among them.
+          <div className="pointer-events-none sticky bottom-[calc(var(--spacing-tab-bar)+1rem)] z-20 h-0 md:bottom-6">
+            <div className="pointer-events-auto absolute end-4 bottom-0 md:end-8">
+              <AddItemButton onAdd={openAddDialog} />
+            </div>
+          </div>
+        )}
       </section>
 
       <Outlet context={outletContext} />

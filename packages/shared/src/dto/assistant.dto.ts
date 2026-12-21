@@ -25,6 +25,7 @@ import {
   MAX_ASSISTANT_ACTIONS,
   MAX_ASSISTANT_TEXT_LENGTH,
   MAX_CATEGORY_CODE_LENGTH,
+  MAX_INGREDIENT_ID_LENGTH,
   MAX_ITEM_NAME_LENGTH,
   MAX_ITEM_QUANTITY,
   MAX_PERIOD_AFTER_OPENING_DAYS,
@@ -34,7 +35,7 @@ import {
   SIZE_DECIMAL_PLACES,
 } from '../constants';
 import type { AssistantActionType } from '../constants';
-import { IsIsoDate, IsNullable, Trim } from './decorators';
+import { IsIsoDate, IsNullable, IsOmittable, Trim } from './decorators';
 
 /*
  * The text assistant's actions, as the client sends back the ones the user kept.
@@ -220,6 +221,15 @@ export class AssistantNewListItemDto {
 
   @IsUUID()
   locationId!: string;
+
+  /**
+   * What it is, when the caller knows: a recipe's missing ingredient. Left out
+   * by the assistants, whose new items take the one their name says.
+   */
+  @IsOmittable()
+  @IsString()
+  @Length(1, MAX_INGREDIENT_ID_LENGTH)
+  ingredientId?: string;
 }
 
 export class AssistantAddToListDto extends AssistantActionDto {

@@ -1,11 +1,5 @@
 import { OAUTH_CONSENT_ROUTE } from '@pantry-pal/shared';
-import {
-  CalendarDays,
-  CircleUserRound,
-  Package,
-  ShoppingCart,
-  type LucideIcon,
-} from 'lucide-react';
+import { CircleUserRound, CookingPot, Package, ShoppingCart, type LucideIcon } from 'lucide-react';
 
 import type { messages } from '../../i18n/messages';
 
@@ -18,7 +12,9 @@ export const ROUTES = {
   connect: OAUTH_CONSENT_ROUTE,
   storage: '/storage',
   shopping: '/shopping',
-  planner: '/planner',
+  recipes: '/recipes',
+  /** The Cook placeholder's old address, now the recipes'. */
+  cook: '/cook',
   profile: '/profile',
 } as const;
 
@@ -32,6 +28,6 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { path: ROUTES.storage, labelKey: 'storage', icon: Package },
   { path: ROUTES.shopping, labelKey: 'shopping', icon: ShoppingCart },
-  { path: ROUTES.planner, labelKey: 'planner', icon: CalendarDays },
+  { path: ROUTES.recipes, labelKey: 'recipes', icon: CookingPot },
   { path: ROUTES.profile, labelKey: 'profile', icon: CircleUserRound },
 ];

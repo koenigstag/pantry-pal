@@ -1,9 +1,12 @@
+import { LANGUAGE } from '../i18n/locale';
 import { authApi, pantryApi } from '../services/api';
 import { createPantrySocket } from '../services/socket';
 import { AuthStore } from './AuthStore';
+import { IngredientCatalog } from './IngredientCatalog';
 import { NoticeStore } from './NoticeStore';
 import { PantryStore } from './PantryStore';
 import { QuantityUpdates } from './QuantityUpdates';
+import { RecipesStore } from './RecipesStore';
 
 /**
  * Composition root. Domain stores receive their collaborators here rather than
@@ -33,13 +36,19 @@ export class RootStore {
 export class SessionStores {
   readonly pantry: PantryStore;
   readonly quantities: QuantityUpdates;
+  readonly ingredients: IngredientCatalog;
+  readonly recipes: RecipesStore;
 
   constructor(notices: NoticeStore) {
-    this.pantry = new PantryStore(pantryApi, createPantrySocket(), notices);
+    const socket = createPantrySocket();
+    this.pantry = new PantryStore(pantryApi, socket, notices);
     this.quantities = new QuantityUpdates(this.pantry, notices);
+    this.ingredients = new IngredientCatalog(pantryApi, LANGUAGE);
+    this.recipes = new RecipesStore(pantryApi, socket, this.pantry);
   }
 
   dispose(): void {
+    this.recipes.dispose();
     this.quantities.dispose();
     this.pantry.dispose();
   }

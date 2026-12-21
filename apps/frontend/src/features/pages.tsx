@@ -1,5 +1,5 @@
 import { SUPPORTED_LOCALES, type SupportedLocale } from '@pantry-pal/shared';
-import { CalendarDays, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import { useId, useState, type ReactElement } from 'react';
 
@@ -14,18 +14,7 @@ import { ConnectionsSection } from './connect/ConnectionsSection';
 import { canRenameHousehold } from './profile/details';
 import { DetailsForm } from './profile/DetailsForm';
 import { NotificationsSection } from './profile/NotificationsSection';
-import { ComingSoonPage } from './shell/ComingSoonPage';
 import { PageStatus } from './shell/PageStatus';
-
-export function PlannerPage(): ReactElement {
-  return (
-    <ComingSoonPage
-      title={messages.planner.title}
-      description={messages.planner.description}
-      icon={CalendarDays}
-    />
-  );
-}
 
 export const ProfilePage = observer(function ProfilePage(): ReactElement {
   const pantry = usePantryStore();

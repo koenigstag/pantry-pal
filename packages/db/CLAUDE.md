@@ -7,10 +7,10 @@ workspace-wide guidance.
 
 ## Status: implemented
 
-Twenty-two tables, the transaction layer, seed data, and repositories for users,
+Thirty tables, the transaction layer, seed data, and repositories for users,
 refresh tokens, households, members, locations, items (with their units), item events, units,
-categories, the default storage spaces, shopping lists and their entries, the
-OAuth authorization server behind the backend's MCP endpoint, push
+categories, ingredients, recipes (with staples and cooks), the default storage spaces, shopping lists and their entries,
+the OAuth authorization server behind the backend's MCP endpoint, push
 notifications' devices and outbox, and orders from online stores.
 
 The initial migration has been applied to a real PostgreSQL 18 instance and the
@@ -34,6 +34,7 @@ pnpm type-check   # tsc --noEmit
 pnpm db:generate  # drizzle-kit: SQL migrations from the schema
 pnpm db:migrate   # apply migrations
 pnpm db:seed      # reset and re-create the test household (builds first)
+pnpm db:ingredients [file]  # import the Open Food Facts ingredients (downloads unless given the file)
 pnpm db:push      # push schema directly (development only)
 pnpm db:studio    # browse data
 ```
@@ -134,6 +135,61 @@ These are deliberate. Changing any of them affects the whole workspace.
   `items.is_edible` copies it — except in `other`, where each item sets its own
   and the category's flag is only the starting value. No constraint can state
   that exception, so the items and categories services keep it.
+- **Ingredients** (`ingredients`, `ingredient_names`, `ingredient_parents`) are
+  what items are, whatever they are called: `items.ingredient_id` names one,
+  optionally, and recipes will name the same rows. Global reference data from
+  the Open Food Facts ingredients taxonomy, ODbL, imported by
+  `pnpm db:ingredients` (`src/ingredients-taxonomy.ts`, `scripts/import-ingredients.mjs`):
+  - **The id is the taxonomy's own**, `en:whole-milk`: text, stable across
+    imports, readable in a backup. The importer keeps entries with an English
+    name, and drops additives (E numbers), origin and label variants ("rice from
+    Italy"), and whole branches nobody keeps on a shelf (flavourings, enzymes,
+    vitamins, grape varieties, …): about 4,200 of 6,600.
+  - **Names in the app's languages only** (`SUPPORTED_LANGUAGES` in shared): one
+    primary per language, which readers of it see, and synonyms, which only search
+    reads. English rows are among them, so a search reads one table.
+    `search_name` is the name folded by shared's `searchText` (lowercase, no
+    accents or stress marks), computed by the importer since `unaccent` is not
+    immutable and cannot be indexed; a GIN trigram index serves `LIKE '%…%'` and
+    `%`, so migration `0011` creates `pg_trgm`.
+  - **Names the taxonomy lacks** come from `data/ingredient-names.<language>.json`
+    (ODbL too; see `data/README.md`). The taxonomy's primary name wins, and a
+    translation then only adds synonyms, except for the few names
+    `data/ingredient-overrides.<language>.json` puts first ("гречка", not the
+    taxonomy's "ядрица"). Russian and Ukrainian have one for every
+    ingredient: for Russian about 950 from the taxonomy and the rest machine
+    translated and reviewed; for Ukrainian about 620 from the taxonomy and 3,800
+    translated on 2026-12-21 (`data/README.md`). Names in Russian and Ukrainian are tidied on import: stress marks
+    and Latin lookalike letters inside Cyrillic words go, and a common noun loses
+    its capital (`cли́вочное ма́сло` → `сливочное масло`).
+  - **Not every entry is an ingredient**: list numbering (`en:no1`), colour words
+    and label jargon are dropped by id (`NOT_AN_INGREDIENT_ID`).
+  - **Search** (`IngredientsRepository.search`) looks in every stored language —
+    households type in two, and English fills the taxonomy's gaps — and ranks the
+    whole name, its start, a later word's start, anywhere, then only alike; within
+    each, the reader's language, then English. Near twins the reader's language
+    names alike (whiskey and whisky) appear once, the better ranked. The
+    taxonomy's own translations are uneven: German has about 2,700 primary
+    names, French 3,100, Spanish 2,000; English, Russian and Ukrainian all.
+  - **A re-import never deletes an ingredient**, since items may name any
+    (`items_ingredient_id_ingredients_id_fk`, `RESTRICT`). Names and parents are
+    replaced whole, so one the taxonomy dropped keeps its English `name` for
+    display but leaves search.
+  - **`ingredients.category`** is the category an item tagged with it most likely
+    belongs in (cheese → `dairy`), so the item form can fill it in. The importer
+    works it out from `CATEGORY_BRANCHES`: the nearest of a few taxonomy branches
+    above the entry decides, ties going to the first listed, plus juices by id,
+    which the taxonomy files only under their fruit. About two thirds get one;
+    oils, sugar, honey, nuts and the like get none, and canned, frozen and the
+    non-food categories are never chosen. `SET NULL`, so a category stays
+    deletable; a code the database lacks is left out at import.
+  - **`ingredient_parents`** is the taxonomy's hierarchy, a graph (a row may have
+    several parents). Recipe matching reads it upwards
+    (`RecipesRepository.stockedIngredientIds`), so that cheddar satisfies a
+    recipe asking for cheese.
+  - **`IngredientsRepository.resolveName`** takes a recipe's name for one
+    ingredient: equal, then by word stems, then by trigrams; see the backend's
+    Recipes section.
 - **Locations are soft-deleted.** The items foreign key is `RESTRICT` and counts
   consumed, discarded and soft-deleted rows too, so a hard delete would be
   impossible for any location that ever held an item. The case-insensitive name
@@ -420,7 +476,36 @@ seeded, and exercised through the backend's push flow end to end: registering,
 the outbox and its grouping, the expiry claim, and devices going with their
 session.
 
-`0011_stores` adds `shopping_lists.store_provider`, `store_product_links` and
+`0011_ingredients` adds the three ingredient tables, `ingredients.category` and
+the nullable `items.ingredient_id` with its key and a partial index. Written as
+`0009` on its branch, it was renumbered after `0009_oauth` and `0010_push` reached
+`main`, before it was ever released. It is drizzle-kit's own
+output with one hand-added statement first, `CREATE EXTENSION IF NOT EXISTS
+pg_trgm` (a trusted extension, so the database's owner may create it), which the
+trigram index needs. Verified on PGlite (PostgreSQL 17 compiled to WebAssembly,
+with its `pg_trgm`), not on PostgreSQL 18: every migration from empty, the seed,
+the real taxonomy imported twice (idempotent), and the API checks of the backend
+and the frontend over it. `drizzle-kit generate` reports no changes.
+Renumbered, `0011` and `0012_recipes` were applied from empty on PostgreSQL 16
+after `0010_push`, with the seed and the taxonomy as of 2026-12-20 imported twice:
+4,422 ingredients, 4,212 of them with a Russian name; the rest were added to the
+taxonomy after `data/ingredient-names.ru.json` was written.
+
+`0012_recipes` adds `recipes`, `recipe_translations` and `recipe_favourites`,
+exactly as drizzle-kit generated them; verified on PostgreSQL 16 from empty with
+the seed. A recipe is Cooklang text plus the `jsonb` document the backend parses
+from it; `household_id` NULL marks a recommendation, as for `products`.
+`recipes_household_source_url_idx` (partial) keeps one copy of a page per
+household. That a favourite names a recommendation is the backend's to keep.
+
+`0013_cooking` adds `household_staples` (what a household always has: its
+household and an ingredient, `RESTRICT` like items'), `recipe_cooks` (a "Cooked"
+under the client's key, with each unit's state before and after, for undo) and
+`recipes.slug` with a partial unique index over recommendations, by which the
+backend's starter catalogue finds its rows. Exactly as drizzle-kit generated it;
+applied on PostgreSQL 16 over a database at `0012` holding recipes.
+
+`0014_stores` adds `shopping_lists.store_provider`, `store_product_links` and
 `store_orders` (`schema/stores.ts`, `StoreProductLinksRepository`,
 `StoreOrdersRepository`), exactly as drizzle-kit generated them. Applied on
 PostgreSQL 16 to a database migrated from empty and seeded, and exercised
