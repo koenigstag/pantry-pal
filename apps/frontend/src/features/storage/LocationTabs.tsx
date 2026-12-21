@@ -60,9 +60,12 @@ export function LocationTabs({
               <li key={location.id} data-location-id={location.id} className="shrink-0">
                 <NavLink
                   to={link(location.id)}
+                  // `relative` holds the count's `sr-only` text inside the scrolling row. Without
+                  // it that absolute span escapes the row's clipping, widens the page past a
+                  // phone's screen, and the phone widens its viewport to match.
                   className={({ isActive }) =>
                     cn(
-                      'focus-ring flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors',
+                      'focus-ring relative flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors',
                       isActive
                         ? 'font-semibold ring-2 ring-on-accent ring-inset md:bg-accent md:text-on-accent md:ring-0'
                         : 'text-on-accent/85 hover:bg-on-accent/10 md:text-ink-muted md:hover:bg-sunken md:hover:text-ink',
