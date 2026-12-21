@@ -1,5 +1,5 @@
 import { searchText, SUPPORTED_LANGUAGES } from '@pantry-pal/shared';
-import { sql } from 'drizzle-orm';
+import { inArray, isNull, sql } from 'drizzle-orm';
 
 import type { Database } from './client';
 import {
@@ -389,10 +389,16 @@ export async function importIngredients(
         });
     }
 
-    await tx.delete(ingredientNames);
+    // The taxonomy's names and parents are replaced whole; a household's own
+    // ingredients keep theirs, parents among the taxonomy's included.
+    const taxonomy = tx
+      .select({ id: ingredients.id })
+      .from(ingredients)
+      .where(isNull(ingredients.householdId));
+    await tx.delete(ingredientNames).where(inArray(ingredientNames.ingredientId, taxonomy));
     for (const rows of chunks(nameRows)) await tx.insert(ingredientNames).values(rows);
 
-    await tx.delete(ingredientParents);
+    await tx.delete(ingredientParents).where(inArray(ingredientParents.ingredientId, taxonomy));
     for (const rows of chunks(parentRows)) await tx.insert(ingredientParents).values(rows);
     /* oxlint-enable no-await-in-loop */
   });

@@ -23,12 +23,40 @@ const names = [
   ['en:wheat-flour', 'uk', true, 'борошно пшеничне'],
 ].map(([ingredientId, locale, isPrimary, searchName]) => ({
   ingredientId: ingredientId as string,
+  householdId: null,
   locale: locale as string,
   isPrimary: isPrimary as boolean,
   searchName: searchName as string,
 }));
+/** A household's own ingredient, which only that household's names may match. */
+const HOME = '00000000-0000-4000-8000-00000000000a';
+const OTHER = '00000000-0000-4000-8000-00000000000b';
+const own = [
+  {
+    ingredientId: 'own-3f9a2c:pelmeni',
+    householdId: HOME,
+    locale: 'ru',
+    isPrimary: true,
+    searchName: 'пельмени',
+  },
+  {
+    ingredientId: 'own-3f9a2c:pelmeni',
+    householdId: HOME,
+    locale: 'en',
+    isPrimary: true,
+    searchName: 'pelmeni',
+  },
+  // A household's own name equal to the taxonomy's: each household still finds its own or the taxonomy's.
+  {
+    ingredientId: 'own-77aa01:house-rice',
+    householdId: OTHER,
+    locale: 'ru',
+    isPrimary: true,
+    searchName: 'рис',
+  },
+];
 /** `en:milk` sits above more entries than `en:grade-a-milk`, so it wins a tie. */
-const index = buildIndex(names, new Map([['en:milk', 12]]));
+const index = buildIndex([...names, ...own], new Map([['en:milk', 12]]));
 
 describe('matchName', () => {
   it.each([
@@ -51,6 +79,19 @@ describe('matchName', () => {
   it('answers null where nothing matches whole or by stems', () => {
     expect(matchName(index, 'Ибупрофен 200 мг')).toBeNull();
     expect(matchName(index, 'Шоколадка')).toBeNull();
+  });
+
+  it("matches a household's own ingredient for that household only", () => {
+    expect(matchName(index, 'Пельмени Сибирские', HOME)).toBe('own-3f9a2c:pelmeni');
+    expect(matchName(index, 'Pelmeni', HOME)).toBe('own-3f9a2c:pelmeni');
+    expect(matchName(index, 'Пельмени Сибирские', OTHER)).toBeNull();
+    expect(matchName(index, 'Пельмени Сибирские')).toBeNull();
+  });
+
+  it("never lets one household's own name decide for another", () => {
+    expect(matchName(index, 'Рис', HOME)).toBe('en:rice');
+    expect(matchName(index, 'Рис')).toBe('en:rice');
+    expect(['en:rice', 'own-77aa01:house-rice']).toContain(matchName(index, 'Рис', OTHER));
   });
 
   it('prefers a whole stored name to one the stems only start', () => {

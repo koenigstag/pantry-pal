@@ -1,5 +1,5 @@
 import { searchText } from '@pantry-pal/shared';
-import { and, count, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 
 import type { Database } from '../client';
 import { ingredientNames, ingredientParents, ingredients } from '../schema';
@@ -25,6 +25,8 @@ export interface IngredientMatch extends IngredientView {
 /** One stored name of an ingredient, folded as search reads it. */
 export interface IngredientNameEntry {
   readonly ingredientId: string;
+  /** The household whose own ingredient it names; `null` for the taxonomy's. */
+  readonly householdId: string | null;
   readonly locale: string;
   readonly isPrimary: boolean;
   readonly searchName: string;
@@ -41,6 +43,34 @@ export interface IngredientNameQuery {
   readonly stems: readonly string[];
 }
 
+/**
+ * The households whose own ingredients a read may see, besides the taxonomy's:
+ * one household for its items and recipes, every household of a user for
+ * `GET /ingredients`, none for the catalogue's recommendations.
+ */
+export type IngredientHouseholds = readonly string[];
+
+/** A household's own ingredient, as `createOwn` writes it. */
+export interface NewOwnIngredient {
+  readonly id: string;
+  readonly householdId: string;
+  /** Its English primary name. */
+  readonly name: string;
+  readonly category: string | null;
+  /** Every name, the first of each language its primary one. */
+  readonly names: ReadonlyArray<{ readonly locale: string; readonly name: string }>;
+  readonly parentIds: readonly string[];
+}
+
+/** Whether `column` (an ingredient's `household_id`) is the taxonomy's or one of `households`'. */
+function visibleTo(column: SQL, households: IngredientHouseholds): SQL {
+  if (households.length === 0) return sql`${column} is null`;
+  return sql`(${column} is null or ${column} in (${sql.join(
+    households.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  )}))`;
+}
+
 /** How alike a name must be, by trigrams, to be taken without matching whole or by stems. */
 const RESOLVE_MIN_SIMILARITY = 0.55;
 
@@ -50,43 +80,115 @@ const escapeLike = (text: string): string => text.replace(/[\\%_]/g, (c) => `\\$
 export class IngredientsRepository {
   constructor(private readonly db: Database) {}
 
-  async exists(id: string): Promise<boolean> {
+  /** Whether `id` names the taxonomy's ingredient or one of `households`' own. */
+  async exists(id: string, households: IngredientHouseholds): Promise<boolean> {
     const [row] = await this.db
       .select({ id: ingredients.id })
       .from(ingredients)
-      .where(eq(ingredients.id, id))
+      .where(and(eq(ingredients.id, id), visibleTo(sql`${ingredients.householdId}`, households)))
       .limit(1);
     return row !== undefined;
   }
 
+  /** The taxonomy's ingredients: whether it has been imported. Households' own are not counted. */
   async count(): Promise<number> {
-    const [row] = await this.db.select({ total: count() }).from(ingredients);
+    const [row] = await this.db
+      .select({ total: count() })
+      .from(ingredients)
+      .where(isNull(ingredients.householdId));
     return row?.total ?? 0;
   }
 
+  /** How many ingredients of its own a household has added. */
+  async countOwn(householdId: string): Promise<number> {
+    const [row] = await this.db
+      .select({ total: count() })
+      .from(ingredients)
+      .where(eq(ingredients.householdId, householdId));
+    return row?.total ?? 0;
+  }
+
+  /** The household's own ingredient whose English primary name folds to `searchName`, if any. */
+  async findOwnByName(householdId: string, searchName: string): Promise<string | null> {
+    const [row] = await this.db
+      .select({ id: ingredients.id })
+      .from(ingredients)
+      .innerJoin(ingredientNames, eq(ingredientNames.ingredientId, ingredients.id))
+      .where(
+        and(
+          eq(ingredients.householdId, householdId),
+          eq(ingredientNames.locale, 'en'),
+          eq(ingredientNames.isPrimary, true),
+          eq(ingredientNames.searchName, searchName),
+        ),
+      )
+      .limit(1);
+    return row?.id ?? null;
+  }
+
   /**
-   * Every stored name, folded, for matching many names in memory: about 25,000
-   * rows, which the backend's `IngredientNameIndex` holds and reloads now and then.
+   * Adds a household's own ingredient with its names and parents. The caller has
+   * checked that the parents are ones the household sees and the names are its
+   * languages'; a name repeated in one language, folded alike, is stored once.
+   */
+  async createOwn(input: NewOwnIngredient): Promise<void> {
+    await this.db.insert(ingredients).values({
+      id: input.id,
+      householdId: input.householdId,
+      name: input.name,
+      category: input.category,
+    });
+    const seen = new Set<string>();
+    const primaries = new Set<string>();
+    const nameRows = input.names.flatMap(({ locale, name }) => {
+      const searchName = searchText(name);
+      const key = `${locale} ${searchName}`;
+      if (searchName === '' || seen.has(key)) return [];
+      seen.add(key);
+      const isPrimary = !primaries.has(locale);
+      primaries.add(locale);
+      return [{ ingredientId: input.id, locale, name, searchName, isPrimary }];
+    });
+    if (nameRows.length > 0) await this.db.insert(ingredientNames).values(nameRows);
+    const parentIds = [...new Set(input.parentIds)];
+    if (parentIds.length > 0) {
+      await this.db
+        .insert(ingredientParents)
+        .values(parentIds.map((parentId) => ({ ingredientId: input.id, parentId })));
+    }
+  }
+
+  /**
+   * Every stored name, folded, for matching many names in memory: about 30,000
+   * rows, which the backend's `IngredientNameIndex` holds and reloads now and
+   * then. Households' own come with their household, for the index to keep
+   * each to its own.
    */
   listNames(): Promise<IngredientNameEntry[]> {
     return this.db
       .select({
         ingredientId: ingredientNames.ingredientId,
+        householdId: ingredients.householdId,
         locale: ingredientNames.locale,
         isPrimary: ingredientNames.isPrimary,
         searchName: ingredientNames.searchName,
       })
-      .from(ingredientNames);
+      .from(ingredientNames)
+      .innerJoin(ingredients, eq(ingredients.id, ingredientNames.ingredientId));
   }
 
   /**
-   * How many entries sit directly under each ingredient that has any: the
-   * more, the more general it is, which breaks ties between equal names.
+   * How many of the taxonomy's entries sit directly under each ingredient that
+   * has any: the more, the more general it is, which breaks ties between equal
+   * names. A household's own children are left out, so they never change how
+   * another household's names match.
    */
   async childCounts(): Promise<Map<string, number>> {
     const rows = await this.db
       .select({ id: ingredientParents.parentId, children: count() })
       .from(ingredientParents)
+      .innerJoin(ingredients, eq(ingredients.id, ingredientParents.ingredientId))
+      .where(isNull(ingredients.householdId))
       .groupBy(ingredientParents.parentId);
     return new Map(rows.map((row) => [row.id, row.children]));
   }
@@ -94,9 +196,13 @@ export class IngredientsRepository {
   /**
    * Each of `ids` with itself and every ingredient under it in the taxonomy,
    * however deep: what an item may be tagged with to count as it (cheddar for
-   * cheese). An id that names no ingredient is left out.
+   * cheese), among the taxonomy's and `households`' own. An id that names no
+   * ingredient is left out.
    */
-  async descendantsOf(ids: readonly string[]): Promise<Map<string, Set<string>>> {
+  async descendantsOf(
+    ids: readonly string[],
+    households: IngredientHouseholds,
+  ): Promise<Map<string, Set<string>>> {
     const out = new Map<string, Set<string>>();
     if (ids.length === 0) return out;
     const result = await this.db.execute<{ root: string; id: string }>(sql`
@@ -107,7 +213,10 @@ export class IngredientsRepository {
         )})
         union
         select under.root, p.ingredient_id
-        from ${ingredientParents} p join under on p.parent_id = under.id
+        from ${ingredientParents} p
+        join under on p.parent_id = under.id
+        join ${ingredients} c on c.id = p.ingredient_id
+        where ${visibleTo(sql`c.household_id`, households)}
       )
       select root, id from under`);
     for (const { root, id } of result.rows) {
@@ -162,10 +271,14 @@ export class IngredientsRepository {
   }
 
   /**
-   * The named ingredients, in `language`. Ids that name none are left out, in no
-   * particular order.
+   * The named ingredients, in `language`: the taxonomy's, and `households`' own.
+   * Ids that name none of those are left out, in no particular order.
    */
-  async findByIds(ids: readonly string[], language: string): Promise<IngredientView[]> {
+  async findByIds(
+    ids: readonly string[],
+    language: string,
+    households: IngredientHouseholds,
+  ): Promise<IngredientView[]> {
     if (ids.length === 0) return [];
 
     const result = await this.db.execute<{ id: string; name: string; category: string | null }>(sql`
@@ -176,7 +289,7 @@ export class IngredientsRepository {
       where i.id in (${sql.join(
         ids.map((id) => sql`${id}`),
         sql`, `,
-      )})`);
+      )}) and ${visibleTo(sql`i.household_id`, households)}`);
 
     return result.rows;
   }
@@ -186,9 +299,14 @@ export class IngredientsRepository {
    * else one whose words start with its stems (as many words, any order), else
    * one alike by trigrams. Names in `language` win over English, which wins
    * over the rest; then the closer, then the more general — the one more
-   * entries sit under, so `молоко` is milk rather than grade A milk.
+   * entries sit under, so `молоко` is milk rather than grade A milk. Among the
+   * taxonomy's and `households`' own.
    */
-  async resolveName(query: IngredientNameQuery, language: string): Promise<string | null> {
+  async resolveName(
+    query: IngredientNameQuery,
+    language: string,
+    households: IngredientHouseholds,
+  ): Promise<string | null> {
     if (query.folded === '') return null;
 
     const byStems =
@@ -208,7 +326,9 @@ export class IngredientsRepository {
           case when n.search_name = ${query.folded} then 0 when ${byStems} then 1 else 2 end as how,
           similarity(n.search_name, ${query.folded}) as closeness
         from ${ingredientNames} n
-        where n.search_name = ${query.folded} or n.search_name % ${query.folded} or ${byStems}
+        join ${ingredients} i on i.id = n.ingredient_id
+        where ${visibleTo(sql`i.household_id`, households)}
+          and (n.search_name = ${query.folded} or n.search_name % ${query.folded} or ${byStems})
       )
       select c.ingredient_id as id
       from candidates c
@@ -234,9 +354,15 @@ export class IngredientsRepository {
    * Ingredients the reader's language names alike appear once.
    *
    * Every language is searched, not only the reader's: a household may type in
-   * two, and the taxonomy's translations have gaps that English fills.
+   * two, and the taxonomy's translations have gaps that English fills. The
+   * taxonomy's ingredients and `households`' own.
    */
-  async search(query: string, language: string, limit: number): Promise<IngredientMatch[]> {
+  async search(
+    query: string,
+    language: string,
+    limit: number,
+    households: IngredientHouseholds,
+  ): Promise<IngredientMatch[]> {
     const folded = searchText(query);
     if (folded === '') return [];
     const contains = `%${escapeLike(folded)}%`;
@@ -264,7 +390,9 @@ export class IngredientsRepository {
           n.is_primary,
           similarity(n.search_name, ${folded}) as closeness
         from ${ingredientNames} n
-        where n.search_name like ${contains} or n.search_name % ${folded}
+        join ${ingredients} v on v.id = n.ingredient_id
+        where ${visibleTo(sql`v.household_id`, households)}
+          and (n.search_name like ${contains} or n.search_name % ${folded})
       ),
       best as (
         select distinct on (ingredient_id) *

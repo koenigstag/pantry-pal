@@ -17,11 +17,19 @@ export class IngredientLinker {
     private readonly names: IngredientNameIndex,
   ) {}
 
-  /** The document with every ingredient's `ingredientId` set, matched in `locale`'s language. */
-  async link(document: RecipeDocument, locale: string): Promise<RecipeDocument> {
+  /**
+   * The document with every ingredient's `ingredientId` set, matched in
+   * `locale`'s language: among the taxonomy's ingredients, and for a
+   * household's own recipe (`householdId`) among that household's own too.
+   */
+  async link(
+    document: RecipeDocument,
+    locale: string,
+    householdId: string | null,
+  ): Promise<RecipeDocument> {
     const language = (locale.split('-')[0] ?? locale).toLowerCase();
     const names = [...new Set(document.ingredients.map((ingredient) => ingredient.name))];
-    const ids = await Promise.all(names.map((name) => this.resolve(name, language)));
+    const ids = await Promise.all(names.map((name) => this.resolve(name, language, householdId)));
     const byName = new Map(names.map((name, index) => [name, ids[index] ?? null]));
 
     return {
@@ -39,7 +47,11 @@ export class IngredientLinker {
    * спаржа` is asparagus, `сухой вермут` vermouth. Never a single word shorter
    * than four letters on its own, which would match too much.
    */
-  private async resolve(name: string, language: string): Promise<string | null> {
+  private async resolve(
+    name: string,
+    language: string,
+    householdId: string | null,
+  ): Promise<string | null> {
     const words = nameWords(name);
     for (let start = 0; start < words.length; start += 1) {
       const rest = words.slice(start);
@@ -47,16 +59,24 @@ export class IngredientLinker {
       // Each try only if the one before found nothing: whole or by stems from the
       // names held in memory, then the database, which also finds names alike.
       // oxlint-disable-next-line no-await-in-loop
-      const id = await this.resolveWords(rest, language);
+      const id = await this.resolveWords(rest, language, householdId);
       if (id !== null) return id;
     }
     return null;
   }
 
-  private async resolveWords(words: readonly string[], language: string): Promise<string | null> {
+  private async resolveWords(
+    words: readonly string[],
+    language: string,
+    householdId: string | null,
+  ): Promise<string | null> {
     return (
-      (await this.names.matchRecipeWords(words, language)) ??
-      this.ingredients.resolveName(queryOfWords(words, language), language)
+      (await this.names.matchRecipeWords(words, language, householdId)) ??
+      this.ingredients.resolveName(
+        queryOfWords(words, language),
+        language,
+        householdId === null ? [] : [householdId],
+      )
     );
   }
 }

@@ -17,9 +17,18 @@ import {
   INGREDIENT_SEARCH_LIMIT,
   ITEM_STATUS,
   MAX_INGREDIENT_QUERY_LENGTH,
+  MAX_ITEM_NAME_LENGTH,
+  MAX_OWN_INGREDIENT_NAMES,
+  MAX_OWN_INGREDIENT_PARENTS,
+  OWN_INGREDIENT_ID_PREFIX,
+  SUPPORTED_LANGUAGES,
   type PantryItem,
 } from '@pantry-pal/shared';
-import { ApplyAssistantActionsDto, validateDto } from '@pantry-pal/shared/dto';
+import {
+  ApplyAssistantActionsDto,
+  CreateOwnIngredientDto,
+  validateDto,
+} from '@pantry-pal/shared/dto';
 
 import { toAuthenticatedUser } from '../auth/identity.service';
 import { ChangesService, type HouseholdSnapshot } from '../changes/changes.service';
@@ -28,6 +37,7 @@ import { translateDatabaseError } from '../database/database-errors';
 import { HouseholdsService } from '../households/households.service';
 import { MembershipService } from '../households/membership.service';
 import type { PantryAuthExtra } from '../oauth/oauth-provider';
+import { OwnIngredientsService } from '../recipes/own-ingredients.service';
 import { ACTIONS_SCHEMA } from './action-schema';
 import { MCP_INSTRUCTIONS } from './instructions';
 
@@ -49,7 +59,7 @@ const TOOLS: Tool[] = [
     name: 'get_pantry',
     title: 'Read a household',
     description:
-      "Everything in one household as it is now: storage spaces; active items with each unit's dates and how much is left, whether each is food or drink and the ingredient it is; shopping lists in use with their entries; and items off the shelf that an entry names. Also today's date where the user is. Read it before apply_changes: every id comes from here.",
+      "Everything in one household as it is now: storage spaces; active items with each unit's dates and how much is left, whether each is food or drink and the ingredient it is; shopping lists in use with their entries; and items off the shelf that an entry names. Also today's date where the user is, and the user's language. Read it before apply_changes: every id comes from here.",
     inputSchema: {
       type: 'object',
       properties: { householdId },
@@ -70,10 +80,11 @@ const TOOLS: Tool[] = [
     name: 'find_ingredients',
     title: 'Find ingredients',
     description:
-      "Searches the ingredients items can name — what a thing is, whatever it is called, so recipes can count it — by any name in any language, best first. Answers in the user's language. Use an id from here in an update-item change.",
+      "Searches the ingredients items can name — what a thing is, whatever it is called, so recipes can count it — by any name in any language, best first: the shared ones, and the household's own (marked own). Answers in the user's language. Use an id from here in an update-item change.",
     inputSchema: {
       type: 'object',
       properties: {
+        householdId,
         query: {
           type: 'string',
           minLength: 1,
@@ -81,10 +92,58 @@ const TOOLS: Tool[] = [
           description: 'A name: "лапша", "mixed vegetables".',
         },
       },
-      required: ['query'],
+      required: ['householdId', 'query'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'create_ingredient',
+    title: 'Add an ingredient of the household',
+    description:
+      "Adds an ingredient only this household sees, for a thing find_ingredients has nothing fitting for (pelmeni, a borscht dressing). Its items can then be tagged with it through update-item, and the household's own recipes that name it count it; shared recommendations never do. Answers with its id. It cannot be changed or removed afterwards, so search first.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        householdId,
+        names: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_OWN_INGREDIENT_NAMES,
+          description:
+            "Its names: at least one in English (en) and one in the user's language (get_pantry's language). The first in each language is the one shown; any after it are synonyms search and matching also read. Name the thing, not a brand.",
+          items: {
+            type: 'object',
+            properties: {
+              language: { type: 'string', enum: [...SUPPORTED_LANGUAGES] },
+              name: { type: 'string', minLength: 1, maxLength: MAX_ITEM_NAME_LENGTH },
+            },
+            required: ['language', 'name'],
+            additionalProperties: false,
+          },
+        },
+        parentIds: {
+          type: 'array',
+          maxItems: MAX_OWN_INGREDIENT_PARENTS,
+          items: { type: 'string' },
+          description:
+            'More general ingredients from find_ingredients it is a kind of (pelmeni under dumplings), so a recipe asking for those counts it; [] when none fits.',
+        },
+        category: {
+          anyOf: [{ type: 'string' }, { type: 'null' }],
+          description:
+            'A category code from get_reference its items most likely belong in, or null.',
+        },
+      },
+      required: ['householdId', 'names', 'parentIds', 'category'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
   },
   {
     name: 'apply_changes',
@@ -133,6 +192,7 @@ export class McpToolsService {
     private readonly units: UnitsRepository,
     private readonly categories: CategoriesRepository,
     private readonly ingredients: IngredientsRepository,
+    private readonly ownIngredients: OwnIngredientsService,
   ) {}
 
   createServer(): Server {
@@ -178,12 +238,15 @@ export class McpToolsService {
           ),
         ];
         const ingredients = new Map(
-          (await this.ingredients.findByIds(ids, languageOf(user.locale))).map((row) => [
-            row.id,
-            row.name,
-          ]),
+          (
+            await this.ingredients.findByIds(ids, languageOf(user.locale), [membership.householdId])
+          ).map((row) => [row.id, row.name]),
         );
-        return json({ today: todayIn(user.timezone), ...compact(snapshot, ingredients) });
+        return json({
+          today: todayIn(user.timezone),
+          language: languageOf(user.locale),
+          ...compact(snapshot, ingredients),
+        });
       }
 
       case 'find_ingredients': {
@@ -191,18 +254,49 @@ export class McpToolsService {
         if (query.length > MAX_INGREDIENT_QUERY_LENGTH) {
           throw new HttpException(`query is longer than ${MAX_INGREDIENT_QUERY_LENGTH}`, 400);
         }
+        const membership = await this.membership.resolve(stringArg(args, 'householdId'), userId);
         const user = await this.user(userId);
         const matches = await this.ingredients.search(
           query,
           languageOf(user.locale),
           INGREDIENT_SEARCH_LIMIT,
+          [membership.householdId],
         );
         return json(
-          // The name it was found by, only when that is not the one shown.
-          matches.map(({ id, name, matchedName }) =>
-            matchedName === null ? { id, name } : { id, name, matchedName },
-          ),
+          matches.map(({ id, name, matchedName }) => ({
+            id,
+            name,
+            // The name it was found by, only when that is not the one shown.
+            matchedName: matchedName ?? undefined,
+            own: id.startsWith(OWN_INGREDIENT_ID_PREFIX) || undefined,
+          })),
         );
+      }
+
+      case 'create_ingredient': {
+        const membership = await this.membership.resolve(stringArg(args, 'householdId'), userId);
+        const dto = validateDto(CreateOwnIngredientDto, {
+          names: args.names,
+          parentIds: args.parentIds,
+          category: args.category,
+        });
+        if (!dto.ok) {
+          return refused(
+            `Nothing was added. ${dto.errors
+              .map((error) => `${error.property}: ${error.messages.join('; ')}`)
+              .join('\n')}`,
+          );
+        }
+        const { ingredient, relinked } = await this.ownIngredients.create(
+          membership,
+          await this.user(userId),
+          dto.value,
+        );
+        return json({
+          ...ingredient,
+          recipeTextsRelinked: relinked.texts,
+          next: 'Tag items with it through an update-item change.',
+        });
       }
 
       case 'get_reference': {

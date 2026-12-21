@@ -527,3 +527,14 @@ export const MAX_INGREDIENT_QUERY_LENGTH = MAX_ITEM_NAME_LENGTH;
 export const INGREDIENT_SEARCH_LIMIT = 20;
 /** How many ingredients one lookup by id may name: a page of a household's items. */
 export const MAX_INGREDIENT_LOOKUP_IDS = 200;
+/**
+ * What a household's own ingredient's id starts with, `own-3f9a2c:pelmeni`. A
+ * taxonomy id starts with a language code and a colon, which this cannot be.
+ */
+export const OWN_INGREDIENT_ID_PREFIX = 'own-';
+/** How many ingredients of its own a household may add. */
+export const MAX_OWN_INGREDIENTS_PER_HOUSEHOLD = 500;
+/** How many names, synonyms included, one of them may have across its languages. */
+export const MAX_OWN_INGREDIENT_NAMES = 24;
+/** How many more general ingredients one of them may sit under. */
+export const MAX_OWN_INGREDIENT_PARENTS = 5;

@@ -188,8 +188,8 @@ export class ImportService {
       events: [],
       categories: await this.lockCategories(plan.items),
       unitKinds: new Map((await this.units.list()).map((unit) => [unit.code, unit.kind])),
-      ingredients: await this.knownIngredients(plan.items),
-      matched: await this.matchIngredients(plan.items),
+      ingredients: await this.knownIngredients(membership.householdId, plan.items),
+      matched: await this.matchIngredients(membership.householdId, plan.items),
       today: new Date().toISOString().slice(0, 10),
     };
 
@@ -230,12 +230,16 @@ export class ImportService {
   }
 
   /**
-   * Which of the file's ingredients the server has. No lock: ingredients are
-   * never deleted.
+   * Which of the file's ingredients the server has: the taxonomy's, or this
+   * household's own (a backup of another household names ones this one cannot
+   * see). No lock: nothing deletes one while its household lives.
    */
-  private async knownIngredients(items: readonly PlannedItem[]): Promise<Set<string>> {
+  private async knownIngredients(
+    householdId: string,
+    items: readonly PlannedItem[],
+  ): Promise<Set<string>> {
     const named = [...new Set(items.flatMap((item) => item.ingredientId ?? []))];
-    const found = await this.ingredients.findByIds(named, 'en');
+    const found = await this.ingredients.findByIds(named, 'en', [householdId]);
     return new Set(found.map((row) => row.id));
   }
 
@@ -244,10 +248,13 @@ export class ImportService {
    * a KitchenPal file names none, and nor does the assistant. Whether an item is
    * food decides later whether it takes the match.
    */
-  private async matchIngredients(items: readonly PlannedItem[]): Promise<Map<PlannedItem, string>> {
+  private async matchIngredients(
+    householdId: string,
+    items: readonly PlannedItem[],
+  ): Promise<Map<PlannedItem, string>> {
     const untagged = items.filter((item) => item.ingredientId === null);
     const ids = await Promise.all(
-      untagged.map((item) => this.ingredientNames.matchItemName(item.name)),
+      untagged.map((item) => this.ingredientNames.matchItemName(item.name, householdId)),
     );
     return new Map(
       untagged.flatMap((item, index) => {

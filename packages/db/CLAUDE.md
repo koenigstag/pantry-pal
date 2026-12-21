@@ -172,9 +172,20 @@ These are deliberate. Changing any of them affects the whole workspace.
     taxonomy's own translations are uneven: German has about 2,700 primary
     names, French 3,100, Spanish 2,000; English, Russian and Ukrainian all.
   - **A re-import never deletes an ingredient**, since items may name any
-    (`items_ingredient_id_ingredients_id_fk`, `RESTRICT`). Names and parents are
-    replaced whole, so one the taxonomy dropped keeps its English `name` for
+    (`items_ingredient_id_ingredients_id_fk`). The taxonomy's names and parents
+    are replaced whole, so one the taxonomy dropped keeps its English `name` for
     display but leaves search.
+  - **A household's own ingredients** (`ingredients.household_id`, set; ids
+    `own-<6 hex>:<slug>`) are written by the backend, never by the importer,
+    which leaves them and their names and parents alone. Every read that can
+    see them takes the households it may (`IngredientHouseholds`): one for a
+    household's items and recipes, a user's all for `GET /ingredients`, none
+    for recommendations. `count` and `childCounts` read the taxonomy's alone,
+    so a household's rows neither pass for an import nor change another
+    household's tie-breaks. They cascade from `households`; the keys from
+    `items` and `household_staples` are `NO ACTION`, which Postgres checks at the
+    end of the statement, after the same delete has taken the household's items
+    and staples. `RESTRICT` there would refuse it.
   - **`ingredients.category`** is the category an item tagged with it most likely
     belongs in (cheese → `dairy`), so the item form can fill it in. The importer
     works it out from `CATEGORY_BRANCHES`: the nearest of a few taxonomy branches
@@ -491,6 +502,15 @@ under the client's key, with each unit's state before and after, for undo) and
 `recipes.slug` with a partial unique index over recommendations, by which the
 backend's starter catalogue finds its rows. Exactly as drizzle-kit generated it;
 applied on PostgreSQL 16 over a database at `0012` holding recipes.
+
+`0014_household_ingredients` adds `ingredients.household_id` (cascading from
+`households`, with a partial index) and turns the `RESTRICT` keys from
+`items.ingredient_id` and `household_staples.ingredient_id` into `NO ACTION`,
+so deleting a household takes its own ingredients along with its items.
+Exactly as drizzle-kit generated it; applied over a database at `0013` holding
+items, ingredients and recipes, and exercised end to end: a household's
+ingredient added, matched, refused to another household, kept through a
+re-import, and gone with its household.
 
 ## Resolved: categories are a table
 

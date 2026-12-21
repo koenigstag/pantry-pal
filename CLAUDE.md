@@ -131,8 +131,9 @@ services as the forms. Details in `apps/backend/CLAUDE.md`.
 any MCP client can connect to as a custom connector. It authorizes with OAuth
 2.1 — dynamic registration, PKCE, a consent page in the web app — and its tools
 read a household and apply the same actions as the built-in assistant, through
-the same services, plus one of their own: tagging an item with its ingredient,
-or saying it is not food. Details in `apps/backend/CLAUDE.md` (MCP endpoint).
+the same services, plus some of their own: tagging an item with its ingredient,
+saying it is not food, and adding an ingredient only that household sees, for
+what the taxonomy lacks. Details in `apps/backend/CLAUDE.md` (MCP endpoint).
 
 ### Push notifications
 

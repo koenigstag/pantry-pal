@@ -157,8 +157,9 @@ export class ItemsService {
     // Food and drink the client named no ingredient for take the one their name
     // says they are, so recipes can count them; anything else stays untagged.
     const ingredientId =
-      dto.ingredientId ?? (isEdible ? await this.ingredientNames.matchItemName(dto.name) : null);
-    if (dto.ingredientId != null) await this.assertIngredient(dto.ingredientId);
+      dto.ingredientId ??
+      (isEdible ? await this.ingredientNames.matchItemName(dto.name, householdId) : null);
+    if (dto.ingredientId != null) await this.assertIngredient(dto.ingredientId, householdId);
     await this.lockLocation(householdId, dto.locationId);
     if (defaultShoppingListId !== null) {
       await this.lockShoppingList(householdId, defaultShoppingListId);
@@ -212,7 +213,7 @@ export class ItemsService {
     const rows = await this.items.list(membership.householdId, { status: ITEM_STATUS.Active });
     const untagged = rows.filter((row) => row.isEdible && row.ingredientId === null);
     const matches = await Promise.all(
-      untagged.map((row) => this.ingredientNames.matchItemName(row.name)),
+      untagged.map((row) => this.ingredientNames.matchItemName(row.name, membership.householdId)),
     );
 
     let tagged = 0;
@@ -284,7 +285,7 @@ export class ItemsService {
 
     await this.assertUnits(changes.unit && patch.unit, changes.sizeUnit && sizeUnit);
     if (changes.ingredientId !== undefined && typeof patch.ingredientId === 'string') {
-      await this.assertIngredient(patch.ingredientId);
+      await this.assertIngredient(patch.ingredientId, householdId);
     }
     if (changes.locationId !== undefined && patch.locationId !== undefined) {
       await this.lockLocation(householdId, patch.locationId);
@@ -646,11 +647,12 @@ export class ItemsService {
    * rather than a constraint name. A unit left `undefined` is not being written.
    */
   /**
-   * Ingredients are never deleted, so knowing one exists is enough: no lock. The
-   * foreign key is the safety net all the same.
+   * The taxonomy's ingredients, or the household's own: another household's
+   * is unknown here. Nothing deletes one while its household lives, so knowing
+   * it exists is enough: no lock. The foreign key is the safety net all the same.
    */
-  private async assertIngredient(id: string): Promise<void> {
-    if (!(await this.ingredients.exists(id))) {
+  private async assertIngredient(id: string, householdId: string): Promise<void> {
+    if (!(await this.ingredients.exists(id, [householdId]))) {
       throw new BadRequestException(`Unknown ingredient: ${id}`);
     }
   }

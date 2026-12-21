@@ -80,7 +80,7 @@ GET    PATCH           /me                                            PATCH: nam
 POST                   /me/password                                   current + new; 5/min per account
 GET    /units
 GET    /categories
-GET                    /ingredients                                   ?q= or ?ids=, and &lang=
+GET                    /ingredients                                   ?q= or ?ids=, and &lang=; the caller's households' own too
 GET    POST            /households
 GET    PATCH  DELETE   /households/:householdId                       PATCH/DELETE: owner
 GET    POST            /households/:householdId/members               POST: owner
@@ -312,9 +312,10 @@ that expires first.
     onto its default list, as a whole-item write does.
 - **Using up or throwing out an item as a whole** is still the item's status. Its
   units stay as they were, so restoring it brings them back.
-- **An item may name an ingredient** (`ingredientId`), checked to exist on create
-  and on a patch that changes it (400 otherwise); `null` clears it. Ingredients
-  are never deleted, so no lock is taken.
+- **An item may name an ingredient** (`ingredientId`), checked on create and on a
+  patch that changes it to be the taxonomy's or the household's own (400
+  otherwise); `null` clears it. Nothing deletes one while its household lives,
+  so no lock is taken.
 - **Food and drink created without one takes the one its name says it is**
   (`IngredientNameIndex.matchItemName`): on create, the offline mirror's push
   included, and in imports and the assistants' new items. A patch never
@@ -338,10 +339,37 @@ ingredients items hold, in the order asked, leaving out unknown ids. Each comes
 with the category its items most likely belong in, or `null`. Exactly one
 of `q` and `ids` (400 otherwise). Names come in `lang`, a language of
 `SUPPORTED_LOCALES` without its region, else English. The language is a
-parameter rather than the account's, so an answer never depends on who asked.
-Signed in, unlike units and categories, since a search costs more than a list.
-Nothing writes ingredients through the API: they are imported, see
-`packages/db/CLAUDE.md`.
+parameter rather than the account's, so a cached answer is never one in another
+language. Signed in, unlike units and categories, since a search costs more
+than a list. The taxonomy's ingredients are imported, see `packages/db/CLAUDE.md`.
+
+**A household may add ingredients of its own**, for what the taxonomy lacks:
+pelmeni, a borscht dressing (`OwnIngredientsService`, `recipes/`). Only MCP's
+`create_ingredient` adds one for now; nothing edits or deletes one yet.
+
+- **Only that household sees one.** Its items can be tagged with it, by hand or by
+  name (`IngredientNameIndex` keeps each household's names to it), its staples
+  can name it, and its own recipes link to it; another household's item, staple,
+  search or backup import cannot. `GET /ingredients` names no household, so it
+  answers with the own ingredients of every household the caller belongs to:
+  their own data, and the frontend needs nothing new. Recommendations link to
+  the taxonomy only, since every household reads them.
+- **What it takes:** names in English and in the adding user's language, at the
+  least (the first in each language its primary name, the rest synonyms),
+  optional parents among the ingredients the household sees — pelmeni under
+  dumplings, so a recipe asking for dumplings counts them — and an optional
+  category. An English name the household has already is a 409, and so is its
+  `MAX_OWN_INGREDIENTS_PER_HOUSEHOLD`-th; the checks run under the household's
+  lock.
+- **Its id is `own-<6 hex>:<slug>`** (`OWN_INGREDIENT_ID_PREFIX`), the slug from
+  its English name: never a taxonomy id, which starts with a language code.
+- **Adding one relinks the household's own recipes** (`RecipesService.relinkAll`
+  with the household), which may name it, and announces `recipes.changed`; the
+  name index is read again at the next match (`invalidate`) rather than after
+  ten minutes.
+- **It goes with its household.** `ingredients.household_id` cascades, and the
+  keys from items and staples are `NO ACTION`, checked at the end of the
+  statement that deletes the household with its items and staples.
 
 ## Shopping lists
 
@@ -594,7 +622,8 @@ derived, rewritten whenever the text is.
 - **Ingredients are matched when a text is written** (`ingredient-linker.ts`,
   `IngredientsRepository.resolveName`): each ingredient's name, in the text's
   language, to one row of `ingredients`, stored as `ingredientId` in the
-  document. A name equal to a stored one wins; else one whose words start with
+  document — the taxonomy's for a recommendation, and for a household's own
+  recipe the household's own ingredients too. A name equal to a stored one wins; else one whose words start with
   its stems (endings cut, so `яйца` finds `яйцо` and `сливочным маслом`
   `сливочное масло`); else one alike by trigrams (≥ 0.55). Failing all three,
   the first word goes (`свежая спаржа` → `спаржа`) and it tries again. Among
@@ -614,7 +643,8 @@ derived, rewritten whenever the text is.
   per ingredient. An item without an ingredient counts for nothing.
 
 - **`POST /admin/recipes/relink`** parses and matches every text again,
-  households' own included, without moving `updated_at`. Run it after
+  households' own included (each against its household's ingredients), without
+  moving `updated_at`. Run it after
   `pnpm db:ingredients`, since texts saved before then matched nothing, and
   after raising `RECIPE_DOCUMENT_VERSION`.
 - **Announced as `recipes.changed`**, naming only the household: members may
@@ -1011,9 +1041,11 @@ shows that address. `src/mcp/`, `src/oauth/`, `src/changes/`.
   as it is now — storage spaces, active items with each unit, whether each is
   food or drink (`edible`) and its ingredient (`{ id, name }` in the user's
   language, or `null`), lists in use with their entries, items off the shelf an
-  entry names, and today's date where the user is; `get_reference`, the unit
-  and category codes; `find_ingredients`, a search of the ingredients by any
-  name, as `GET /ingredients?q=` answers it, in the user's language; and
+  entry names, today's date where the user is, and the user's language;
+  `get_reference`, the unit and category codes; `find_ingredients`, a search of
+  the ingredients the household sees by any name, in the user's language, its
+  own marked `own`; `create_ingredient`, an ingredient of the household's own
+  (see Ingredients), answering with its id; and
   `apply_changes`, a set of the text assistant's actions (`ASSISTANT_ACTION`)
   with real ids, validated by `ApplyAssistantActionsDto` and applied all or
   nothing by `ChangesService.apply`, the built-in assistant's Apply. So every

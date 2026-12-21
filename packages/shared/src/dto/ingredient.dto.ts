@@ -1,13 +1,25 @@
-import { Transform } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsString, Length } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsString,
+  Length,
+  ValidateNested,
+} from 'class-validator';
 
 import {
+  MAX_CATEGORY_CODE_LENGTH,
   MAX_INGREDIENT_ID_LENGTH,
   MAX_INGREDIENT_LOOKUP_IDS,
   MAX_INGREDIENT_QUERY_LENGTH,
+  MAX_ITEM_NAME_LENGTH,
+  MAX_OWN_INGREDIENT_NAMES,
+  MAX_OWN_INGREDIENT_PARENTS,
 } from '../constants';
 import { SUPPORTED_LANGUAGES } from '../utils/locale';
-import { IsOmittable, Trim } from './decorators';
+import { IsNullable, IsOmittable, Trim } from './decorators';
 
 /**
  * `GET /ingredients` query: a search (`q`) or a lookup (`ids`), exactly one of
@@ -40,4 +52,44 @@ export class IngredientsQueryDto {
   /** A language of `SUPPORTED_LOCALES`, without its region: `uk`, `fr`. */
   @IsIn([...SUPPORTED_LANGUAGES])
   lang!: string;
+}
+
+/** One name of a household's own ingredient, in one of the app's languages. */
+export class OwnIngredientNameDto {
+  /** A language of `SUPPORTED_LOCALES`, without its region: `uk`, `fr`. */
+  @IsIn([...SUPPORTED_LANGUAGES])
+  language!: string;
+
+  @Trim()
+  @IsString()
+  @Length(1, MAX_ITEM_NAME_LENGTH)
+  name!: string;
+}
+
+/**
+ * A household's own ingredient, for what the taxonomy lacks (pelmeni). The
+ * first name in each language is its primary one, the rest synonyms. The
+ * server wants one in English and one in the language of whoever adds it, and
+ * checks that the parents and the category exist.
+ */
+export class CreateOwnIngredientDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_OWN_INGREDIENT_NAMES)
+  @ValidateNested({ each: true })
+  @Type(() => OwnIngredientNameDto)
+  names!: OwnIngredientNameDto[];
+
+  /** More general ingredients it is one of: `en:dumpling` for pelmeni. */
+  @IsArray()
+  @ArrayMaxSize(MAX_OWN_INGREDIENT_PARENTS)
+  @IsString({ each: true })
+  @Length(1, MAX_INGREDIENT_ID_LENGTH, { each: true })
+  parentIds!: string[];
+
+  /** The category its items most likely belong in, or `null`. */
+  @IsNullable()
+  @IsString()
+  @Length(1, MAX_CATEGORY_CODE_LENGTH)
+  category!: string | null;
 }
