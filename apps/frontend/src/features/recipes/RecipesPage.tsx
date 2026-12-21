@@ -1,12 +1,13 @@
 import type { RecipeSummary } from '@pantry-pal/shared';
-import { Check, Clock, CookingPot, Link2, Star, Users } from 'lucide-react';
+import { Check, Clock, CookingPot, Link2, Sparkles, Star, Users } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import { useEffect, useState, type ReactElement } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { messages } from '../../i18n/messages';
-import { usePantryStore, useRecipes } from '../../stores/StoreContext';
+import { useNotices, usePantryStore, useRecipes } from '../../stores/StoreContext';
 import { cn } from '../../ui/cn';
+import { ROUTES } from '../shell/navigation';
 import { PageStatus } from '../shell/PageStatus';
 import { ImportRecipeDialog } from './ImportRecipeDialog';
 import { COOKABLE_TAB, RECIPES_TAB_PARAM, recipeLink, RECOMMENDATIONS_TAB } from './recipeRoutes';
@@ -76,6 +77,7 @@ export const RecipesPage = observer(function RecipesPage(): ReactElement {
       </header>
 
       <div className="flex-1 px-4 pt-4 pb-6 md:px-8">
+        <UntaggedBanner />
         {recipes.loadState === 'error' ? (
           <PageStatus
             tone="error"
@@ -110,6 +112,55 @@ export const RecipesPage = observer(function RecipesPage(): ReactElement {
       </div>
 
       <ImportRecipeDialog open={importing} onClose={() => setImporting(false)} />
+    </div>
+  );
+});
+
+/**
+ * Food on the shelves that names no ingredient goes uncounted by every recipe:
+ * says how much, and works it out from the names in one tap. What the names do
+ * not settle is left to the item's details, through the Storage page's filter.
+ */
+const UntaggedBanner = observer(function UntaggedBanner(): ReactElement | null {
+  const recipes = useRecipes();
+  const notices = useNotices();
+  const [busy, setBusy] = useState(false);
+  const count = recipes.untaggedFood;
+  if (count === 0) return null;
+
+  async function tag(): Promise<void> {
+    setBusy(true);
+    const result = await recipes.tagItems();
+    setBusy(false);
+    notices.info(
+      result.ok
+        ? messages.recipes.tagged(result.value.tagged, result.value.untagged)
+        : result.error,
+    );
+  }
+
+  return (
+    <div className="mb-4 flex flex-col gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm sm:flex-row sm:items-center">
+      <p className="flex min-w-0 flex-1 items-start gap-3">
+        <Sparkles aria-hidden="true" className="size-5 shrink-0 text-accent" />
+        {messages.recipes.untagged(count)}
+      </p>
+      <div className="flex shrink-0 items-center justify-end gap-2">
+        <Link
+          to={`${ROUTES.storage}?ingredient=none`}
+          className="focus-ring rounded-lg px-2 py-1 font-medium text-ink-muted hover:text-ink"
+        >
+          {messages.recipes.showUntagged}
+        </Link>
+        <button
+          type="button"
+          aria-disabled={busy}
+          onClick={() => void tag()}
+          className="focus-ring flex h-9 cursor-pointer items-center rounded-full bg-accent px-3 font-semibold text-on-accent transition-colors hover:bg-accent-hover aria-disabled:opacity-50"
+        >
+          {busy ? messages.recipes.tagging : messages.recipes.tagItems}
+        </button>
+      </div>
     </div>
   );
 });

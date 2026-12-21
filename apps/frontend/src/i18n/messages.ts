@@ -876,6 +876,86 @@ const en = {
     notFound: 'This recipe isn’t here any more.',
     changeFailed: 'Couldn’t save the change. Try again.',
     added: (title: string) => `“${title}” added to favourites`,
+    /** Cooklang timer units, which recipes always write in English. */
+    timeUnits: { min: 'min', h: 'h' } as Record<string, string>,
+    untagged: (count: number) =>
+      plural(count, {
+        one: '# food item doesn’t say what it is, so recipes can’t count it.',
+        other: '# food items don’t say what they are, so recipes can’t count them.',
+      }),
+    tagItems: 'Work it out',
+    tagging: 'Working it out…',
+    tagged: (tagged: number, left: number) =>
+      left === 0
+        ? plural(tagged, {
+            one: 'Done: # item now says what it is.',
+            other: 'Done: # items now say what they are.',
+          })
+        : `${plural(tagged, { one: '# item now says what it is', other: '# items now say what they are' })}; ${plural(left, { one: 'pick an ingredient for # more in its details.', other: 'pick an ingredient for # more in their details.' })}`,
+    showUntagged: 'Show them',
+    similar: 'something like it at home',
+    staple: 'always at home',
+    buyMissing: (count: number) =>
+      plural(count, { one: 'Buy what’s missing', other: 'Buy # missing' }),
+    bought: (count: number, list: string) =>
+      count === 0
+        ? `Already on “${list}”`
+        : plural(count, { one: `# thing put on “${list}”`, other: `# things put on “${list}”` }),
+    missing: {
+      open: (name: string) => `${name}: not at home`,
+      title: (name: string) => name,
+      haveIt: 'I have it',
+      haveItHint: 'Pick the item it is, and every recipe will count it.',
+      searching: 'Looking on the shelves…',
+      noCandidates: 'Nothing on the shelves looks like it.',
+      otherItem: 'Another item',
+      addItem: 'Add it to the pantry',
+      addItemHint: (space: string) => `One, in ${space}`,
+      buy: 'Buy it',
+      buyHint: 'Put it on the shopping list',
+      staple: 'Always at home',
+      stapleHint: 'For salt, pepper, oil: recipes never count it as missing.',
+      tagged: (item: string, ingredient: string) => `“${item}” is now ${ingredient}`,
+      itemAdded: (name: string) => `“${name}” added to the pantry`,
+      stapleAdded: (name: string) => `${name}: always at home`,
+      notStaple: 'Not always at home',
+      stapleRemoved: (name: string) => `${name} is counted from the shelves again`,
+    },
+    cook: {
+      open: 'Cooked',
+      title: 'What came off the shelves?',
+      intro: 'Ticked lines are taken off the shelves. You can undo it afterwards.',
+      servings: 'Servings',
+      fewer: 'Fewer servings',
+      more: 'More servings',
+      loading: 'Working it out…',
+      nothing: 'Nothing from the shelves goes into this recipe.',
+      apply: 'Take off the shelves',
+      applying: 'Taking off…',
+      done: (title: string) => `Taken off the shelves for “${title}”`,
+      undo: 'Undo',
+      undoing: 'Putting back…',
+      undone: 'Put back on the shelves',
+      undoPartly: (skipped: number) =>
+        plural(skipped, {
+          one: 'Put back, except # unit changed since',
+          other: 'Put back, except # units changed since',
+        }),
+      stale: 'The shelves changed meanwhile: check the list again.',
+      usedUp: (count: number, unit: string) => `−${formatNumber(count)} ${unit}`,
+      left: (percent: string) => `${percent} left`,
+      from: (item: string) => `from “${item}”`,
+      short: 'not enough at home',
+      skip: {
+        staple: 'always at home',
+        'not-at-home': 'not at home',
+        unknown: 'not recognised',
+        'no-amount': 'no amount to take',
+        'no-size': 'the item has no size to measure from',
+        'other-measure': 'the recipe measures it differently from the item',
+        negligible: 'too little to count',
+      } as Record<string, string>,
+    },
     import: {
       title: 'Add a recipe',
       url: 'Link to the recipe',

@@ -611,7 +611,32 @@ socket with `PantryStore` and fetches the list again on `RecipesChanged`.
   that only lists ingredients — how an import writes them — is left out
   (`isIngredientListStep`), and steps are numbered across sections.
 - What is at home is the server's count (`inStockCount`, `inStock`), from items
-  tagged with an ingredient; cards and the ingredient list show it.
+  tagged with an ingredient, staples, and more general items (`similar`, shown
+  as "something like it at home"); cards and the ingredient list show it.
+- **The counts follow the shelves.** `RecipesStore` listens to the server's item
+  broadcasts and, once they settle (800 ms), fetches the list again and moves
+  `revision`, which a recipe on screen watches to fetch its marks again. Its
+  socket listeners are added in `connect()`, called with `PantryStore.connect()`
+  by `SessionStoreProvider`: added in the constructor, StrictMode's development
+  remount, which disposes the stores, left them gone.
+- **Untagged food** (`RecipesStore.untaggedFood`) shows a banner over the lists:
+  Work it out asks the server to tag it by name (`POST .../items/ingredients`),
+  Show them opens Storage's No ingredient filter.
+- **A missing ingredient's +** opens `MissingIngredientSheet`: I have it — the
+  server's suggestions (`GET .../cooking/candidates`), any other untagged food,
+  or add one to the pantry where the household keeps its category — each a
+  mirror write; Buy it (`POST .../cooking/shopping`); Always at home (a staple).
+  A staple's row says so, and its chip takes it off again. Buy what's missing
+  does the + 's Buy for every missing ingredient the server recognised.
+- **Cooked** opens `CookSheet`: the server's preview for the servings chosen,
+  each line ticked when its amount was measured, with what it takes ("from
+  “Whole milk”: 70% left") or why it takes nothing. Apply sends the ticked lines
+  under a key made when the sheet opened and kept until it succeeds, so a double
+  tap or a retry applies once; `stale` previews again under a new key. The page
+  then offers Undo until dismissed.
+- Steps show an ingredient by its `alias` where it has one (`муку` for `пшеничная
+мука`), and timers in the catalog's units (`timerText`), since recipes write
+  them in English.
 - Adding by link (`ImportRecipeDialog`) names a refusal by its `code`.
 - Recipe text keeps its language (`lang` on the article); the catalog's
   headings carry the page's.

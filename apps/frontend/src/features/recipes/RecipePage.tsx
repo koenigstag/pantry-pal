@@ -1,5 +1,18 @@
 import type { Recipe, RecipeDocument, RecipeStepItem } from '@pantry-pal/shared';
-import { ArrowLeft, Check, Clock, ExternalLink, Star, Trash, Users } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Clock,
+  ExternalLink,
+  Plus,
+  ShoppingCart,
+  Star,
+  Trash,
+  Undo2,
+  Users,
+  Utensils,
+  X,
+} from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import { Fragment, useEffect, useState, type ReactElement } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -10,10 +23,19 @@ import { useNotices, useRecipes } from '../../stores/StoreContext';
 import { cn } from '../../ui/cn';
 import { Dialog } from '../../ui/Dialog';
 import { IconButton } from '../../ui/IconButton';
+import { SheetButton } from '../../ui/SheetButton';
 import { ROUTES } from '../shell/navigation';
 import { PageStatus } from '../shell/PageStatus';
 import { CancelButton } from '../storage/ItemSheets';
-import { isIngredientListStep, languageName, quantityText, sameLanguage } from './recipeDisplay';
+import { CookSheet } from './CookSheet';
+import { MissingIngredientSheet, type SheetIngredient } from './MissingIngredientSheet';
+import {
+  isIngredientListStep,
+  languageName,
+  quantityText,
+  sameLanguage,
+  timerText,
+} from './recipeDisplay';
 import { RecipeImage } from './RecipesPage';
 
 type Loaded =
@@ -34,21 +56,29 @@ export const RecipePage = observer(function RecipePage(): ReactElement {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   useEffect(() => {
-    let current = true;
     setLoaded({ state: 'loading' });
+  }, [recipeId]);
+
+  // Fetched again, keeping what is on screen, whenever what the household has
+  // changed: its "at home" marks follow the shelves.
+  const { revision } = recipes;
+  useEffect(() => {
+    let current = true;
     void (async () => {
       const result = await recipes.get(recipeId);
       if (!current) return;
-      setLoaded(
+      setLoaded((shown) =>
         result.ok
           ? { state: 'ready', recipe: result.value }
-          : { state: 'error', message: result.error },
+          : shown.state === 'ready'
+            ? shown
+            : { state: 'error', message: result.error },
       );
     })();
     return () => {
       current = false;
     };
-  }, [recipes, recipeId]);
+  }, [recipes, recipeId, revision]);
 
   const recipe = loaded.state === 'ready' ? loaded.recipe : null;
 
@@ -149,19 +179,93 @@ export const RecipePage = observer(function RecipePage(): ReactElement {
   );
 });
 
-function RecipeView({ recipe }: { recipe: Recipe }): ReactElement {
+const RecipeView = observer(function RecipeView({ recipe }: { recipe: Recipe }): ReactElement {
+  const recipes = useRecipes();
+  const notices = useNotices();
   const { document } = recipe;
+  const [missing, setMissing] = useState<SheetIngredient | null>(null);
+  const [staple, setStaple] = useState<SheetIngredient | null>(null);
+  const [cooking, setCooking] = useState(false);
+  const [cooked, setCooked] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
   const ingredients = document.ingredients
     .map((ingredient, index) => ({
       key: `ingredient-${index}`,
       ingredient,
       atHome: recipe.inStock[index] === true,
+      staple: recipe.staple[index] === true,
+      similar: recipe.similar[index] === true,
     }))
     .filter(({ ingredient }) => ingredient.listed);
   const cookware = document.cookware.filter((item) => item.listed);
+  // What is missing and known: a name that matched no ingredient can be neither bought nor tagged.
+  const toBuy = [
+    ...new Map(
+      ingredients
+        .filter(({ ingredient, atHome }) => !atHome && ingredient.ingredientId != null)
+        .map(({ ingredient }) => [
+          ingredient.ingredientId ?? '',
+          { ingredientId: ingredient.ingredientId ?? '', name: ingredient.name },
+        ]),
+    ).values(),
+  ];
+
+  async function buyMissing(): Promise<void> {
+    setBusy(true);
+    const result = await recipes.buy(toBuy);
+    setBusy(false);
+    notices.info(
+      result.ok ? messages.recipes.bought(result.value.added, result.value.listName) : result.error,
+    );
+  }
+
+  async function dropStaple(ingredient: SheetIngredient): Promise<void> {
+    setStaple(null);
+    const failure = await recipes.setStaple(ingredient.ingredientId, false);
+    notices.info(failure ?? messages.recipes.missing.stapleRemoved(ingredient.name));
+  }
+
+  async function undo(cookId: string): Promise<void> {
+    setBusy(true);
+    const result = await recipes.undoCook(cookId);
+    setBusy(false);
+    setCooked(null);
+    notices.info(
+      !result.ok
+        ? result.error
+        : result.value.skipped === 0
+          ? messages.recipes.cook.undone
+          : messages.recipes.cook.undoPartly(result.value.skipped),
+    );
+  }
 
   return (
     <article lang={recipe.locale} className="mx-auto w-full max-w-3xl px-4 pt-4 pb-8 md:px-8">
+      {cooked !== null && (
+        <output
+          lang={LOCALE}
+          className="mb-4 flex items-center gap-3 rounded-xl bg-accent-soft px-4 py-3 text-sm"
+        >
+          <Check aria-hidden="true" className="size-5 shrink-0 text-success" />
+          <span className="min-w-0 flex-1">{messages.recipes.cook.done(recipe.title)}</span>
+          <button
+            type="button"
+            aria-disabled={busy}
+            onClick={() => void undo(cooked)}
+            className="focus-ring flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 font-semibold text-accent aria-disabled:opacity-50"
+          >
+            <Undo2 aria-hidden="true" className="size-4" />
+            {busy ? messages.recipes.cook.undoing : messages.recipes.cook.undo}
+          </button>
+          <IconButton
+            icon={X}
+            label={messages.common.close}
+            size="sm"
+            onClick={() => setCooked(null)}
+          />
+        </output>
+      )}
       {recipe.imageUrl !== null && (
         <RecipeImage url={recipe.imageUrl} className="mb-4 aspect-video w-full rounded-xl" />
       )}
@@ -205,35 +309,88 @@ function RecipeView({ recipe }: { recipe: Recipe }): ReactElement {
             )}
           </h2>
           <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
-            {ingredients.map(({ key, ingredient, atHome }) => (
-              <li key={key} className="flex items-baseline justify-between gap-4 px-4 py-2.5">
-                <span className="flex min-w-0 items-baseline gap-2 break-words">
-                  {atHome ? (
-                    <Check
-                      aria-hidden="true"
-                      className="size-4 shrink-0 self-center text-success"
-                    />
-                  ) : (
-                    <span aria-hidden="true" className="size-4 shrink-0" />
-                  )}
-                  <span>
-                    {ingredient.name}
-                    {atHome && (
-                      <span className="sr-only" lang={LOCALE}>
-                        {` (${messages.recipes.haveIt})`}
-                      </span>
+            {ingredients.map(({ key, ingredient, atHome, staple: always, similar }) => {
+              const known =
+                ingredient.ingredientId == null
+                  ? null
+                  : { name: ingredient.name, ingredientId: ingredient.ingredientId };
+              return (
+                <li key={key} className="flex items-center justify-between gap-3 px-4 py-2">
+                  <span className="flex min-w-0 items-baseline gap-2 break-words">
+                    {atHome ? (
+                      <Check
+                        aria-hidden="true"
+                        className={cn(
+                          'size-4 shrink-0 self-center',
+                          similar ? 'text-ink-muted' : 'text-success',
+                        )}
+                      />
+                    ) : (
+                      <span aria-hidden="true" className="size-4 shrink-0" />
                     )}
-                    {ingredient.note !== null && (
-                      <span className="text-ink-muted"> ({ingredient.note})</span>
+                    <span>
+                      {ingredient.name}
+                      {atHome && !always && (
+                        <span className="sr-only" lang={LOCALE}>
+                          {` (${messages.recipes.haveIt})`}
+                        </span>
+                      )}
+                      {ingredient.note !== null && (
+                        <span className="text-ink-muted"> ({ingredient.note})</span>
+                      )}
+                      {similar && (
+                        <span lang={LOCALE} className="ms-2 text-xs text-ink-muted">
+                          {messages.recipes.similar}
+                        </span>
+                      )}
+                      {always && known !== null && (
+                        <button
+                          type="button"
+                          lang={LOCALE}
+                          onClick={() => setStaple(known)}
+                          className="focus-ring ms-2 cursor-pointer rounded-full bg-sunken px-2 py-0.5 text-xs text-ink-muted hover:text-ink"
+                        >
+                          {messages.recipes.staple}
+                        </button>
+                      )}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1 text-end text-ink-muted tabular-nums">
+                    {quantityText(ingredient.quantity)}
+                    {!atHome && known !== null && (
+                      <IconButton
+                        icon={Plus}
+                        size="sm"
+                        label={messages.recipes.missing.open(ingredient.name)}
+                        onClick={() => setMissing(known)}
+                      />
                     )}
                   </span>
-                </span>
-                <span className="shrink-0 text-end text-ink-muted tabular-nums">
-                  {quantityText(ingredient.quantity)}
-                </span>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
+          <div className="mt-3 flex flex-wrap gap-2" lang={LOCALE}>
+            <button
+              type="button"
+              onClick={() => setCooking(true)}
+              className="focus-ring flex h-10 cursor-pointer items-center gap-2 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-hover"
+            >
+              <Utensils aria-hidden="true" className="size-4" />
+              {messages.recipes.cook.open}
+            </button>
+            {toBuy.length > 0 && (
+              <button
+                type="button"
+                aria-disabled={busy}
+                onClick={() => void buyMissing()}
+                className="focus-ring flex h-10 cursor-pointer items-center gap-2 rounded-full border border-line px-4 text-sm font-medium transition-colors hover:bg-sunken aria-disabled:opacity-50"
+              >
+                <ShoppingCart aria-hidden="true" className="size-4" />
+                {messages.recipes.buyMissing(toBuy.length)}
+              </button>
+            )}
+          </div>
         </section>
       )}
 
@@ -247,9 +404,34 @@ function RecipeView({ recipe }: { recipe: Recipe }): ReactElement {
       )}
 
       <Method document={document} />
+
+      <MissingIngredientSheet ingredient={missing} onClose={() => setMissing(null)} />
+      <CookSheet
+        recipe={recipe}
+        open={cooking}
+        onClose={() => setCooking(false)}
+        onCooked={(cookId) => setCooked(cookId)}
+      />
+      <Dialog
+        variant="sheet"
+        open={staple !== null}
+        onClose={() => setStaple(null)}
+        title={staple?.name ?? ''}
+      >
+        <div className="flex flex-col gap-2">
+          <SheetButton
+            icon={X}
+            label={messages.recipes.missing.notStaple}
+            onClick={() => {
+              if (staple !== null) void dropStaple(staple);
+            }}
+          />
+          <CancelButton onClick={() => setStaple(null)} />
+        </div>
+      </Dialog>
     </article>
   );
-}
+});
 
 interface MethodSection {
   key: string;
@@ -354,7 +536,7 @@ function StepItem({
       const amount = quantityText(ingredient.quantity);
       return (
         <>
-          <strong className="font-semibold">{ingredient.name}</strong>
+          <strong className="font-semibold">{ingredient.alias ?? ingredient.name}</strong>
           {amount !== '' && <span className="text-ink-muted"> ({amount})</span>}
         </>
       );
@@ -364,7 +546,7 @@ function StepItem({
     case 'timer': {
       const timer = document.timers[item.index];
       if (timer === undefined) return <></>;
-      const amount = quantityText(timer.quantity);
+      const amount = timerText(timer.quantity);
       return (
         <strong className="font-semibold">{amount !== '' ? amount : (timer.name ?? '')}</strong>
       );

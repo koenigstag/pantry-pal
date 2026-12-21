@@ -793,6 +793,91 @@ export const es = {
     notFound: 'Esta receta ya no existe.',
     changeFailed: 'No se pudo guardar el cambio. Inténtalo de nuevo.',
     added: (title: string) => `«${title}» añadida a favoritas`,
+    timeUnits: { min: 'min', h: 'h' } as Record<string, string>,
+    untagged: (count: number) =>
+      plural(count, {
+        one: '# alimento no dice qué es, así que las recetas no lo cuentan.',
+        other: '# alimentos no dicen qué son, así que las recetas no los cuentan.',
+      }),
+    tagItems: 'Identificar',
+    tagging: 'Identificando…',
+    tagged: (tagged: number, left: number) =>
+      left === 0
+        ? plural(tagged, {
+            one: 'Listo: # alimento identificado.',
+            other: 'Listo: # alimentos identificados.',
+          })
+        : `${plural(tagged, { one: '# identificado', other: '# identificados' })}; ${plural(left, {
+            one: 'elige un ingrediente en los detalles del otro.',
+            other: 'elige un ingrediente en los detalles de los # restantes.',
+          })}`,
+    showUntagged: 'Verlos',
+    similar: 'hay algo parecido',
+    staple: 'siempre en casa',
+    buyMissing: (count: number) => `Comprar lo que falta (${formatNumber(count)})`,
+    bought: (count: number, list: string) =>
+      count === 0
+        ? `Ya está en «${list}»`
+        : plural(count, {
+            one: `# cosa añadida a «${list}»`,
+            other: `# cosas añadidas a «${list}»`,
+          }),
+    missing: {
+      open: (name: string) => `${name}: no hay en casa`,
+      title: (name: string) => name,
+      haveIt: 'Lo tengo',
+      haveItHint: 'Elige el producto y todas las recetas lo contarán.',
+      searching: 'Buscando en la despensa…',
+      noCandidates: 'Nada en la despensa se le parece.',
+      otherItem: 'Otro producto',
+      addItem: 'Añadirlo a la despensa',
+      addItemHint: (space: string) => `Uno, en «${space}»`,
+      buy: 'Comprarlo',
+      buyHint: 'Añadirlo a la lista de la compra',
+      staple: 'Siempre en casa',
+      stapleHint:
+        'Para la sal, la pimienta, el aceite: las recetas nunca lo contarán como que falta.',
+      tagged: (item: string, ingredient: string) => `«${item}» ahora es ${ingredient}`,
+      itemAdded: (name: string) => `«${name}» añadido a la despensa`,
+      stapleAdded: (name: string) => `${name}: siempre en casa`,
+      notStaple: 'No siempre en casa',
+      stapleRemoved: (name: string) => `${name} vuelve a contarse según la despensa`,
+    },
+    cook: {
+      open: 'Cocinado',
+      title: '¿Qué se ha usado?',
+      intro: 'Las líneas marcadas se descuentan de la despensa. Después se puede deshacer.',
+      servings: 'Raciones',
+      fewer: 'Menos raciones',
+      more: 'Más raciones',
+      loading: 'Calculando…',
+      nothing: 'Esta receta no usa nada de la despensa.',
+      apply: 'Descontar de la despensa',
+      applying: 'Descontando…',
+      done: (title: string) => `Descontado de la despensa por «${title}»`,
+      undo: 'Deshacer',
+      undoing: 'Devolviendo…',
+      undone: 'Devuelto a la despensa',
+      undoPartly: (skipped: number) =>
+        plural(skipped, {
+          one: 'Devuelto, salvo # unidad cambiada desde entonces',
+          other: 'Devuelto, salvo # unidades cambiadas desde entonces',
+        }),
+      stale: 'La despensa ha cambiado mientras tanto: revisa la lista de nuevo.',
+      usedUp: (count: number, unit: string) => `−${formatNumber(count)} ${unit}`,
+      left: (percent: string) => `quedará ${percent}`,
+      from: (item: string) => `de «${item}»`,
+      short: 'no hay suficiente',
+      skip: {
+        staple: 'siempre en casa',
+        'not-at-home': 'no hay en casa',
+        unknown: 'no reconocido',
+        'no-amount': 'sin cantidad',
+        'no-size': 'el producto no indica su tamaño',
+        'other-measure': 'la receta y el producto lo miden distinto',
+        negligible: 'demasiado poco',
+      } as Record<string, string>,
+    },
     import: {
       title: 'Añadir una receta',
       url: 'Enlace a la receta',

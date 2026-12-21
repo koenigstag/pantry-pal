@@ -38,6 +38,7 @@ export function SessionStoreProvider({ children }: { children: ReactNode }): Rea
 
   useEffect(() => {
     stores.pantry.connect();
+    stores.recipes.connect();
     void stores.pantry.load();
     return () => {
       stores.dispose();

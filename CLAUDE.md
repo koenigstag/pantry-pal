@@ -85,18 +85,27 @@ Details in `apps/backend/CLAUDE.md`.
 
 An item may name an **ingredient** (`items.ingredient_id`, `en:whole-milk`):
 what it is whatever the household calls it, so recipes can be matched against
-it later. Ingredients are global reference data imported from the Open Food
-Facts taxonomy (ODbL; the item form credits it) with
-`pnpm --filter @pantry-pal/db db:ingredients`, never written through the API.
-Until that import has run, the item form's ingredient search finds nothing.
-Details in `packages/db/CLAUDE.md`.
+it. New food and drink takes the one its name says it is (`Молоко
+Простоквашино` is milk), and the Recipes page offers to work it out for items
+that have none. Ingredients are global reference data imported from the Open
+Food Facts taxonomy (ODbL; the item form credits it), named in every language
+the app speaks, with `pnpm --filter @pantry-pal/db db:ingredients`, never
+written through the API. Until that import has run, the item form's
+ingredient search finds nothing and nothing is tagged. Details in
+`packages/db/CLAUDE.md`.
 
 ### Recipes are Cooklang
 
 A household keeps recipes imported from recipe sites by link, and sees
-recommendations written through `/admin/recipes`, translated per language. Each
-is Cooklang text plus the JSON the backend parses from it. Online only. Details
-in `apps/backend/CLAUDE.md` (Recipes).
+recommendations: a **starter catalogue** of about forty everyday recipes the
+backend ships in every language (`apps/backend/src/recipes/catalogue/`), synced
+at every boot, plus any written through `/admin/recipes`. Each is Cooklang text
+plus the JSON the backend parses from it. **"From what you have"** ranks them by
+what the household lacks, in the reader's language; a missing ingredient can be
+marked as at home (tagging the item), bought, or made a staple, and **"Cooked"**
+takes a recipe's amounts off the shelves, once per confirmation, undoably. None
+of it needs `ANTHROPIC_API_KEY`. Online only. Details in `apps/backend/CLAUDE.md`
+(Recipes, Cooking).
 
 ### The frontend works offline, from a mirror
 

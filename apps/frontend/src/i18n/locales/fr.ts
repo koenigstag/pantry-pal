@@ -787,6 +787,93 @@ export const fr = {
     notFound: 'Cette recette n’existe plus.',
     changeFailed: 'Impossible d’enregistrer la modification. Réessayez.',
     added: (title: string) => `${q(title)} ajoutée aux favoris`,
+    timeUnits: { min: 'min', h: 'h' } as Record<string, string>,
+    untagged: (count: number) =>
+      plural(count, {
+        one: '# aliment ne dit pas ce qu’il est\u00A0: les recettes ne peuvent pas le compter.',
+        other:
+          '# aliments ne disent pas ce qu’ils sont\u00A0: les recettes ne peuvent pas les compter.',
+      }),
+    tagItems: 'Identifier',
+    tagging: 'Identification…',
+    tagged: (tagged: number, left: number) =>
+      left === 0
+        ? plural(tagged, {
+            one: 'C’est fait\u00A0: # aliment identifié.',
+            other: 'C’est fait\u00A0: # aliments identifiés.',
+          })
+        : `${plural(tagged, { one: '# identifié', other: '# identifiés' })}\u00A0; ${plural(left, {
+            one: 'choisissez un ingrédient dans les détails de l’autre.',
+            other: 'choisissez un ingrédient dans les détails des # autres.',
+          })}`,
+    showUntagged: 'Les voir',
+    similar: 'un produit proche',
+    staple: 'toujours là',
+    buyMissing: (count: number) => `Acheter ce qui manque (${formatNumber(count)})`,
+    bought: (count: number, list: string) =>
+      count === 0
+        ? `Déjà sur ${q(list)}`
+        : plural(count, {
+            one: `# article ajouté à ${q(list)}`,
+            other: `# articles ajoutés à ${q(list)}`,
+          }),
+    missing: {
+      open: (name: string) => `${name}\u00A0: pas à la maison`,
+      title: (name: string) => name,
+      haveIt: 'Je l’ai',
+      haveItHint: 'Choisissez l’article\u00A0: toutes les recettes le compteront.',
+      searching: 'Recherche dans les provisions…',
+      noCandidates: 'Rien dans les provisions n’y ressemble.',
+      otherItem: 'Un autre article',
+      addItem: 'L’ajouter aux provisions',
+      addItemHint: (space: string) => `Un, dans ${q(space)}`,
+      buy: 'L’acheter',
+      buyHint: 'L’ajouter à la liste de courses',
+      staple: 'Toujours à la maison',
+      stapleHint:
+        'Pour le sel, le poivre, l’huile\u00A0: les recettes ne le compteront jamais comme manquant.',
+      tagged: (item: string, ingredient: string) =>
+        `${q(item)} est maintenant\u00A0: ${ingredient}`,
+      itemAdded: (name: string) => `${q(name)} ajouté aux provisions`,
+      stapleAdded: (name: string) => `${name}\u00A0: toujours à la maison`,
+      notStaple: 'Pas toujours à la maison',
+      stapleRemoved: (name: string) => `${name} est de nouveau compté d’après les provisions`,
+    },
+    cook: {
+      open: 'Cuisiné',
+      title: 'Qu’est-ce qui a été utilisé\u202F?',
+      intro: 'Les lignes cochées sont retirées des provisions. Vous pourrez annuler ensuite.',
+      servings: 'Portions',
+      fewer: 'Moins de portions',
+      more: 'Plus de portions',
+      loading: 'Calcul…',
+      nothing: 'Cette recette ne prend rien dans les provisions.',
+      apply: 'Retirer des provisions',
+      applying: 'Retrait…',
+      done: (title: string) => `Retiré des provisions pour ${q(title)}`,
+      undo: 'Annuler',
+      undoing: 'Remise en place…',
+      undone: 'Remis dans les provisions',
+      undoPartly: (skipped: number) =>
+        plural(skipped, {
+          one: 'Remis en place, sauf # unité modifiée depuis',
+          other: 'Remis en place, sauf # unités modifiées depuis',
+        }),
+      stale: 'Les provisions ont changé entre-temps\u00A0: vérifiez la liste à nouveau.',
+      usedUp: (count: number, unit: string) => `−${formatNumber(count)} ${unit}`,
+      left: (percent: string) => `il restera ${percent}`,
+      from: (item: string) => `de ${q(item)}`,
+      short: 'pas assez à la maison',
+      skip: {
+        staple: 'toujours à la maison',
+        'not-at-home': 'pas à la maison',
+        unknown: 'non reconnu',
+        'no-amount': 'sans quantité',
+        'no-size': 'l’article n’indique pas de contenance',
+        'other-measure': 'la recette et l’article ne le mesurent pas pareil',
+        negligible: 'trop peu',
+      } as Record<string, string>,
+    },
     import: {
       title: 'Ajouter une recette',
       url: 'Lien vers la recette',

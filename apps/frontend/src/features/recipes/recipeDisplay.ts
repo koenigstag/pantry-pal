@@ -1,11 +1,22 @@
 import type { RecipeQuantity, RecipeSectionContent } from '@pantry-pal/shared';
 
 import { LOCALE } from '../../i18n/locale';
+import { messages } from '../../i18n/messages';
 
 /** `500 г`, `1/2 cup`, `по вкусу`: an amount and its unit as the recipe wrote them. */
 export function quantityText(quantity: RecipeQuantity | null): string {
   if (quantity === null) return '';
   return quantity.unit === null ? quantity.text : `${quantity.text} ${quantity.unit}`;
+}
+
+/**
+ * A timer's `20 min` in the page's language: Cooklang has recipes write timer
+ * units in English whatever their language, so the catalog names them.
+ */
+export function timerText(quantity: RecipeQuantity | null): string {
+  if (quantity === null) return '';
+  if (quantity.unit === null) return quantity.text;
+  return `${quantity.text} ${messages.recipes.timeUnits[quantity.unit] ?? quantity.unit}`;
 }
 
 /**
