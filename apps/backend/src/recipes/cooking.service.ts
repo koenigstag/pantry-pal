@@ -24,6 +24,7 @@ import {
   FULL_FILL_PERCENT,
   ITEM_STATUS,
   RECIPE_CANDIDATE_LIMIT,
+  titleCase,
   type AssistantAction,
   type CookErrorCode,
   type CookPreview,
@@ -229,7 +230,9 @@ export class CookingService {
           listId: list.id,
           itemId: null,
           newItem: {
-            name: ownNames.get(item.ingredientId) ?? item.name,
+            // Ingredient names are lowercase, as they read inside a sentence; an item's name
+            // starts with a capital, as people type them.
+            name: titleCase(ownNames.get(item.ingredientId) ?? item.name),
             category,
             unit: COUNT_UNIT,
             locationId: usualLocation(rows, category) ?? fallback.id,
