@@ -1048,9 +1048,11 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
   - **Signing in** is ATB ID's own (OIDC at `mobapp.atbmarket.com`, the site's
     own `browser` client): the site's sign-in link, the phone form
     (`…/interaction/<uid>/phone`, `phone=+380…` and `rawPhone=(0XX) XXX XXXX`),
-    the code, and back to the site with its session — cookies. The code's form
-    was never seen, since that needs a real phone, so `findCodeForm` finds it by
-    shape: a field named for a code, or a row of one-digit fields.
+    the code — posted to `…/interaction/<uid>/login` in `otp`, beside hidden
+    `token`, `phone`, `counter` and `referrer` — and back to the site with its
+    session, cookies (`_identityfront` among them). `findCodeForm` finds the
+    code's form by shape — a field named for a code, or a row of one-digit
+    fields — so a renamed field does not break it.
   - **An order goes into the user's ATB cart**, a product at a time: its page
     (for the cart's ids and the CSRF token), then `POST /shop/cart/wquantity`
     with JSON, as the site's scripts send it, the quantity added to what the
@@ -1070,9 +1072,12 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
     request leaving directly got the page without them, whatever its headers.
     Check the search from the production host (`GET .../stores/atb/products?q=`)
     before relying on it.
-  - **Not verified against a real account yet**: the code step, that a session
-    stays signed in, and that the cart filled here is the one the user sees on
-    ATB's site.
+  - **Tried on a real account on 2026-12-21**: the sign-in, code included,
+    went through, and the session read ATB's pages as signed in, at the
+    signed-in price — lower than a guest's (30.87 rather than 34.30 for a
+    kefir), so the order form shows the user's own prices. `isSignedIn` told
+    the two apart both ways. Not tried yet: filling the real cart, that the
+    user sees that cart on ATB's site, and how long a session lasts.
 - **The other candidates**, surveyed on 2026-12-20 with a few public GETs each:
   - **Silpo** has an official MCP server for buyers, `https://mcp.silpo.ua/mcp`,
     behind OAuth 2.1 with dynamic registration and PKCE (verified): the user

@@ -2,9 +2,9 @@
  * Pages in ATB's markup, cut down to what the parsers read, for the specs.
  * Their shapes are copied from atbmarket.com as it served them on 2026-12-21:
  * a search card, a product page with its schema.org Product and add-to-cart
- * block, and ATB ID's phone form. The form for the SMS code was never seen
- * (that needs a real phone), so `codeForm` is a guess at its shape, and the
- * code is read generically (`findCodeForm`).
+ * block, ATB ID's phone form, and the form for the SMS code as it answered a
+ * real phone. The code form is still found by its shape (`findCodeForm`), so a
+ * renamed field does not break the sign-in.
  */
 
 export interface CardOptions {
@@ -127,12 +127,18 @@ export function phoneForm(uid = 'JCSxs70Sl2ju81rKRZDXY'): string {
   </body></html>`;
 }
 
-/** The form for the SMS code: a guess at its shape, never seen. */
+/**
+ * The form for the SMS code, in the shape ATB ID answered the phone with on
+ * 2026-12-21: posted to `…/login`, the code in `otp`, beside hidden fields.
+ */
 export function codeForm(uid = 'JCSxs70Sl2ju81rKRZDXY', flash = 'Введіть код з SMS'): string {
   return `<!DOCTYPE html><html><body>
     <div id="otp-flash"><h2>${flash}</h2></div>
-    <form action="/auth/browser/interaction/${uid}/otp" method="post">
+    <form action="/auth/browser/interaction/${uid}/login" method="post">
+      <input type="hidden" name="token" value="t0k3n" />
       <input type="hidden" name="phone" value="+380671234567" />
+      <input type="hidden" name="counter" value="1" />
+      <input type="hidden" name="referrer" value="https://www.atbmarket.com" />
       <input id="otp" type="tel" name="otp" maxlength="6" />
     </form>
   </body></html>`;

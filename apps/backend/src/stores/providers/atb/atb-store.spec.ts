@@ -211,7 +211,7 @@ describe('AtbStoreProvider sign-in', () => {
         redirect('/auth/browser/interaction/UID', ['_interaction=UID; path=/auth']),
       'GET mobapp.atbmarket.com/auth/browser/interaction/UID': () => html(phoneForm('UID')),
       'POST mobapp.atbmarket.com/auth/browser/interaction/UID/phone': () => html(codeForm('UID')),
-      'POST mobapp.atbmarket.com/auth/browser/interaction/UID/otp': onCode,
+      'POST mobapp.atbmarket.com/auth/browser/interaction/UID/login': onCode,
       'GET www.atbmarket.com/': () => html(page('', true)),
     };
   }
@@ -234,7 +234,7 @@ describe('AtbStoreProvider sign-in', () => {
     });
     expect(phonePost?.headers.Cookie).toBe('_interaction=UID');
     expect(pending).toMatchObject({
-      action: 'https://mobapp.atbmarket.com/auth/browser/interaction/UID/otp',
+      action: 'https://mobapp.atbmarket.com/auth/browser/interaction/UID/login',
       fields: { phone: '+380671234567' },
       codeFields: ['otp'],
     });
@@ -247,8 +247,14 @@ describe('AtbStoreProvider sign-in', () => {
 
     const { session } = await provider.signIn.confirm(pending, '123456', context());
 
-    const codePost = atb.sent.find((sent) => sent.url.pathname.endsWith('/otp'));
-    expect(new URLSearchParams(codePost?.body).get('otp')).toBe('123456');
+    const codePost = atb.sent.find((sent) => sent.url.pathname.endsWith('/login'));
+    expect(Object.fromEntries(new URLSearchParams(codePost?.body))).toEqual({
+      token: 't0k3n',
+      phone: '+380671234567',
+      counter: '1',
+      referrer: 'https://www.atbmarket.com',
+      otp: '123456',
+    });
     expect(JSON.stringify(session)).toContain('_identity-shop');
   });
 

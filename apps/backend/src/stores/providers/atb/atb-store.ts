@@ -132,8 +132,9 @@ async function mapConcurrently<T, R>(
  *   prices are their branch's; else as a guest, whose branch is ATB's default.
  *   A product's id is its page's slug.
  * - **Signing in** is ATB ID's own: the site's sign-in link, a phone form at
- *   `mobapp.atbmarket.com`, an SMS code, and back to the site with its session,
- *   which is all the session is — cookies.
+ *   `mobapp.atbmarket.com`, the SMS code (posted to `…/login`, in `otp`, beside
+ *   hidden fields the page fills), and back to the site with its session, which
+ *   is all the session is — cookies. Tried on a real account on 2026-12-21.
  * - **An order** goes into the user's own ATB cart: each product's page gives
  *   the cart's ids and a CSRF token, and the cart's endpoint
  *   (`/shop/cart/wquantity`, as the site's scripts call it) takes the quantity,
