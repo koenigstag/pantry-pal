@@ -198,9 +198,12 @@ function ProductChoice({
         {details !== '' && <span className="text-xs text-ink-muted">{details}</span>}
         {!product.available && <span className="text-xs text-danger">{t.outOfStock}</span>}
       </span>
-      <span className="shrink-0 text-sm font-semibold tabular-nums">
-        {formatMoney(product.price, product.currency)}
-      </span>
+      {/* A store may show no price for what it does not sell now (ATB: 0.00). */}
+      {product.available && (
+        <span className="shrink-0 text-sm font-semibold tabular-nums">
+          {formatMoney(product.price, product.currency)}
+        </span>
+      )}
     </button>
   );
 }

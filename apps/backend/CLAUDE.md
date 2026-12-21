@@ -1050,8 +1050,10 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
     account, so the prices are their branch's, else as a guest (ATB's default
     branch, `shopid` 101332). A product's id is its page's slug; a page's
     schema.org `Product` gives price, stock and the product id (`sku`), its
-    heading the name, its add-to-cart block the cart's ids. Products sold by
-    weight are priced per kilogram and ordered in whole kilograms.
+    heading the name, its add-to-cart block the cart's ids. A product the
+    user's branch does not sell now has no `Product` and shows 0.00, and reads
+    as unavailable, priced 0. Products sold by weight are priced per kilogram
+    and ordered in whole kilograms.
   - **Signing in** is ATB ID's own (OIDC at `mobapp.atbmarket.com`, the site's
     own `browser` client): the site's sign-in link, the phone form
     (`…/interaction/<uid>/phone`, `phone=+380…` and `rawPhone=(0XX) XXX XXXX`),
@@ -1066,8 +1068,8 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
     cart holds already (`GET /shop/cart/wcart`). The order is `in-cart`, with a
     link to ATB's cart, where the user chooses delivery and payment on receipt.
     A page still offering the sign-in link means ATB signed the session out
-    (`isSignedIn`). **Checking out from here waits** until the checkout page
-    has been seen in a linked account.
+    (`isSignedIn`). **Checking out from here is not built**: the checkout page
+    has been seen (below), and sending it would be a real purchase.
   - **Pages in ATB's markup** are in `atb.fixtures.ts`, and the specs run the
     parsers, the sign-in and the cart against a fake ATB.
   - **Its robots.txt** keeps automated clients off `/sch`, `/shop/cart`,
@@ -1091,13 +1093,53 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
     - **Checking out needs more than a cart.** ATB's cart page disables
       "Оформити замовлення" until the account has a store and a way of delivery
       chosen ("Оберіть магазин та спосіб доставки"), and asks for a minimum
-      order (`data-minsumorder`, 199 UAH then); until both hold,
+      order (`data-minsumorder`, 199 UAH then); until a store is chosen,
       `/shop/checkout/index` redirects home. That account had neither, so its
-      prices were the default branch's (`shopid` 101332) and the checkout page
-      was not seen. Choosing them is the user's, on ATB's site.
+      prices were the default branch's (`shopid` 101332).
     - The minimum order warning, against that same account, counted the
       matches already in its ATB cart: 199.00 − 10.90 − 114.85 = 73.25 more.
-    - Not tried yet: how long a session lasts.
+    - **Choosing a store for pickup**, with the owner's leave, as ATB's delivery
+      modal does: `POST /site/getstore` with `city` (the `#city` select's
+      ids) lists a city's stores (`optselect`: an `<option>` per store, its id
+      the value, its hours in `worktime`, its address the text);
+      `POST /site/setdelivery` with `delivery=0` (pickup; 1 is delivery to an
+      address), `user_store`, `cityid` and `pathname`, form-encoded with the
+      CSRF header, answered `{"res":"ok"}`. The provider does neither: the
+      store is the user's to choose, on ATB's site.
+    - **A chosen store reprices the cart.** Its pages carry that branch's
+      `shopid` and prices (matches 10.40 rather than 10.90, kefir 78.20 rather
+      than 82.60), and a product the branch does not sell now loses its
+      schema.org `Product`, shows 0.00, and the cart says "Товару немає в
+      наявності" and leaves it out of the total: a cart of 208.35 at the
+      default branch held 141.55 there. `parseProductPage` reads such a page as
+      unavailable (`unsoldProductPage` in the fixtures is one).
+    - **The minimum holds for pickup too.** Below 199 UAH the cart page hides
+      "Оформити замовлення" and says "Мінімальна сума замовлення - 199 Грн";
+      `/shop/checkout/index` then loads, but without its submit button.
+    - **The checkout page**, read and not sent: one form,
+      `POST /shop/checkout/index` with `_csrf-shop`:
+      - `CustomerForm[phone|name|email]`, and `RecipientForm[name|phone]`
+        for someone else to collect it;
+      - `OrderForm[date]`, a day's midnight in Kyiv as a Unix time, today or
+        tomorrow, and `OrderForm[time]`, a slot in seconds of that day
+        (`32400-36000` is 9:00–10:00), whose options come from
+        `POST /shop/checkout/wtime` (`checkdata` the date, `min_delivery`,
+        `work_hours`, `delivery_service`, the CSRF param): none are left for
+        today late in the evening;
+      - `checkout-choice`, what to do about a missing product: 1 replace it
+        with a similar one without calling, 2 remove it, 3 call (the default);
+      - `OrderForm[note]`, and `OrderForm[paymethod]`: `abank`, "Оплата на
+        сайті" (the default; an SMS brings the link to pay), or `cash`,
+        "Оплата в магазині";
+      - hidden fields the page fills: `OrderForm[store_id]`,
+        `DeliveryForm[*]` (pickup is `method` 1, `cost` 0), `min_delivery`
+        0, `work_hours`.
+    - **Paying at the store is for pickup the same day.** ATB's `checkout.js`
+      hides `cash` while tomorrow is chosen, and tomorrow while `cash` is: an
+      order paid on receipt is collected the day it is placed, while that day
+      still has slots.
+    - Not tried yet: sending the checkout and what follows it, and how long a
+      session lasts.
 - **The other candidates**, surveyed on 2026-12-20 with a few public GETs each:
   - **Silpo** has an official MCP server for buyers, `https://mcp.silpo.ua/mcp`,
     behind OAuth 2.1 with dynamic registration and PKCE (verified): the user

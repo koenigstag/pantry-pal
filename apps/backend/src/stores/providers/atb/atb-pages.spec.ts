@@ -13,7 +13,15 @@ import {
   priceToKopiykas,
   signInMessage,
 } from './atb-pages';
-import { cartPage, codeForm, page, phoneForm, productPage, searchCard } from './atb.fixtures';
+import {
+  cartPage,
+  codeForm,
+  page,
+  phoneForm,
+  productPage,
+  searchCard,
+  unsoldProductPage,
+} from './atb.fixtures';
 
 describe('priceToKopiykas', () => {
   it('reads hryvnias with kopiykas, without a float', () => {
@@ -116,6 +124,20 @@ describe('parseProductPage', () => {
 
   it('reads stock from the offer', () => {
     expect(parseProductPage(productPage({ availability: 'OutOfStock' }))?.available).toBe(false);
+  });
+
+  it('reads a product the shop does not sell now as unavailable, without a price', () => {
+    expect(parseProductPage(unsoldProductPage())).toEqual({
+      name: 'Молоко 0,9 кг Молокія 2,5%',
+      brand: 'Молокія',
+      price: null,
+      imageUrl: 'https://src.zakaz.atbmarket.com/cache/photos/96221/catalog_product_main_96221.jpg',
+      available: false,
+      measure: 'unit',
+      productId: '125868',
+      shopId: '101436',
+      itemId: '3602',
+    });
   });
 
   it('answers null for a page without a product', () => {

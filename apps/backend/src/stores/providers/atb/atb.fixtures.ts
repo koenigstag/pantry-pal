@@ -112,6 +112,27 @@ export function productPage({
   );
 }
 
+/**
+ * The page of a product the shop does not sell now, as ATB served one on
+ * 2026-12-21 once the account had chosen a store: no schema.org `Product`, a
+ * price of 0.00, and the heading and cart block as usual.
+ */
+export function unsoldProductPage(signedIn = false): string {
+  return page(
+    `<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[]}</script>
+     <meta property="og:image" content="https://src.zakaz.atbmarket.com/cache/photos/96221/catalog_product_main_96221.jpg" />
+     <h1 class="page-title product-page__title">Молоко 0,9 кг Молокія 2,5%</h1>
+     <div class="product-price product-price--weight product-about__price">
+       <data class="product-price__top" value="0">0.<span class="product-price__coin">00</span></data>
+     </div>
+     <div class="b-addToCart" data-url="/shop/cart/wquantity" data-first-step="1"
+       data-shopid="101436" data-productid="125868" data-discount="undefined" data-brand="Молокія"
+       data-category="Молоко" data-itemid="3602" data-step="1"
+       data-current-measure="unit" data-cache-value="0"></div>`,
+    signedIn,
+  );
+}
+
 /** ATB ID's phone form, as `mobapp.atbmarket.com` serves it. */
 export function phoneForm(uid = 'JCSxs70Sl2ju81rKRZDXY'): string {
   return `<!DOCTYPE html><html><body>

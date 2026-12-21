@@ -418,7 +418,8 @@ export class AtbStoreProvider implements StoreProvider {
       name: page.name,
       brand: page.brand,
       packageSize: packageSizeOf(page.name, page.measure),
-      price: page.price,
+      // A product the shop does not sell now has no price on ATB's page: it is unavailable.
+      price: page.price ?? 0,
       currency: this.info.currency,
       imageUrl: page.imageUrl,
       url: `${ATB_ORIGIN}/product/${encodeURIComponent(slug)}`,

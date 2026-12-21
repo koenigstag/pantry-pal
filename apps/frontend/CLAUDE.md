@@ -679,9 +679,10 @@ has the providers and what the server does with an order.
   still to buy: the item and how many the list says, the suggested product (with
   "As last time" for one remembered), how many packages, Change, and a tick that
   keeps it in the order; a line the store has nothing for offers Choose a
-  product. `ProductPickerSheet` shows the suggestion and the other hits, then
-  searches the store as the user types, once typing pauses. The total stays at
-  the foot of the form. State and maths live in `orderForm.ts`.
+  product. `ProductPickerSheet` shows the suggestion and the other hits — those
+  out of stock greyed and without a price, as a store may show none for them —
+  then searches the store as the user types, once typing pauses. The total stays
+  at the foot of the form. State and maths live in `orderForm.ts`.
 - **Sending** (`PantryStore.placeOrder`) carries an id made when the form
   opened. No answer at all keeps it, so sending again cannot order twice; a
   definite refusal takes a new one. Products the store refused are marked on

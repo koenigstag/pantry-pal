@@ -11,7 +11,15 @@ import {
 } from '../../store-provider';
 import type { Fetch } from './atb-http';
 import { AtbStoreProvider, findCodeForm, rawPhoneOf } from './atb-store';
-import { cartPage, codeForm, page, phoneForm, productPage, searchCard } from './atb.fixtures';
+import {
+  cartPage,
+  codeForm,
+  page,
+  phoneForm,
+  productPage,
+  unsoldProductPage,
+  searchCard,
+} from './atb.fixtures';
 
 /*
  * ATB's site, faked: each route answers like the real one did, and every
@@ -194,6 +202,24 @@ describe('AtbStoreProvider.products', () => {
       expect.objectContaining({ id: 'kefir-420g-galicina-25', price: 3690, available: false }),
     ]);
   });
+
+  it('reads a product the user’s store does not sell now as unavailable', async () => {
+    const atb = fakeAtb({
+      'GET www.atbmarket.com/product/moloko-09-kg-molokia-25': () => html(unsoldProductPage(true)),
+    });
+    const products = await new AtbStoreProvider(atb.fetch).products(
+      ['moloko-09-kg-molokia-25'],
+      context(signedInSession()),
+    );
+    expect(products).toEqual([
+      expect.objectContaining({
+        id: 'moloko-09-kg-molokia-25',
+        name: 'Молоко 0,9 кг Молокія 2,5%',
+        price: 0,
+        available: false,
+      }),
+    ]);
+  });
 });
 
 describe('AtbStoreProvider sign-in', () => {
@@ -360,6 +386,17 @@ describe('AtbStoreProvider.placeOrder', () => {
     await expect(
       new AtbStoreProvider(atb.fetch).placeOrder(order, context(signedInSession())),
     ).rejects.toThrow(StoreAccountRequiredError);
+    expect(atb.sent.some((sent) => sent.method === 'POST')).toBe(false);
+  });
+
+  it('says a product the user’s store does not sell now is out of stock, adding nothing', async () => {
+    const atb = fakeAtb({
+      'GET www.atbmarket.com/shop/cart/wcart': () => json({}),
+      'GET www.atbmarket.com/product/kefir-420g-galicina-25': () => html(unsoldProductPage(true)),
+    });
+    await expect(
+      new AtbStoreProvider(atb.fetch).placeOrder(order, context(signedInSession())),
+    ).rejects.toThrow(/out of stock/);
     expect(atb.sent.some((sent) => sent.method === 'POST')).toBe(false);
   });
 

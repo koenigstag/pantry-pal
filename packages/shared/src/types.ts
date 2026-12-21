@@ -1109,7 +1109,11 @@ export interface StoreProduct {
   brand: string | null;
   /** What one package holds, as the store words it: `900 ml`, `10 pcs`. */
   packageSize: string | null;
-  /** Per package, in minor units of `currency` (kopiykas, cents): never a float. */
+  /**
+   * Per package, in minor units of `currency` (kopiykas, cents): never a float.
+   * 0 where the store shows none, as for a product it does not sell now, which
+   * is never `available`.
+   */
   price: number;
   currency: string;
   imageUrl: string | null;

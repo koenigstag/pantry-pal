@@ -28,7 +28,8 @@ export type AtbMeasure = 'unit' | 'weight';
 export interface AtbProductPage {
   name: string;
   brand: string | null;
-  price: number;
+  /** `null` for a product the shop does not sell now, which ATB shows without a price. */
+  price: number | null;
   imageUrl: string | null;
   available: boolean;
   measure: AtbMeasure;
@@ -175,22 +176,41 @@ const text = (value: unknown): string | null =>
  * A product's page: its schema.org `Product` (price, stock, the product id as
  * `sku`), its heading for the name — the structured data's name is dressed up
  * for search engines — and the cart's ids from the page's add-to-cart block.
- * `null` when the page has no product.
+ *
+ * A product the shop does not sell now has no `Product` at all: ATB keeps the
+ * heading and the cart block, shows a price of 0.00, and its cart calls it out
+ * of stock. Such a page reads as unavailable, without a price. `null` when the
+ * page has no product.
  */
 export function parseProductPage(html: string): AtbProductPage | null {
   const product = jsonLdProduct(html);
   const block = /<div\b[^>]*\bdata-productid="[^"]*"[^>]*>/.exec(html)?.[0] ?? '';
   const heading = /<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1];
 
-  const offers = (product?.offers ?? {}) as { price?: unknown; availability?: unknown };
-  const price = priceToKopiykas(text(offers.price) ?? '');
   const productId = attribute(block, 'data-productid') ?? text(product?.sku);
   const shopId = attribute(block, 'data-shopid');
   const name = heading === undefined ? null : decodeHtml(heading.replace(/<[^>]*>/g, ''));
-  if (product === null || price === null || productId === null || shopId === null || !name) {
-    return null;
-  }
+  if (productId === null || shopId === null || !name) return null;
+  const cart = {
+    measure: attribute(block, 'data-current-measure') === 'weight' ? 'weight' : 'unit',
+    productId,
+    shopId,
+    itemId: attribute(block, 'data-itemid'),
+  } as const;
 
+  if (product === null) {
+    return {
+      name,
+      brand: attribute(block, 'data-brand') || null,
+      price: null,
+      imageUrl: /<meta\b[^>]*\bproperty="og:image"[^>]*\bcontent="([^"]+)"/.exec(html)?.[1] ?? null,
+      available: false,
+      ...cart,
+    };
+  }
+  const offers = (product.offers ?? {}) as { price?: unknown; availability?: unknown };
+  const price = priceToKopiykas(text(offers.price) ?? '');
+  if (price === null) return null;
   const brand = (product.brand ?? {}) as { name?: unknown };
   return {
     name,
@@ -198,10 +218,7 @@ export function parseProductPage(html: string): AtbProductPage | null {
     price,
     imageUrl: text(product.image),
     available: (text(offers.availability) ?? '').endsWith('InStock'),
-    measure: attribute(block, 'data-current-measure') === 'weight' ? 'weight' : 'unit',
-    productId,
-    shopId,
-    itemId: attribute(block, 'data-itemid'),
+    ...cart,
   };
 }
 
