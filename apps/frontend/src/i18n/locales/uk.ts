@@ -603,6 +603,9 @@ export const uk = {
     placeShort: 'Замовити',
     placing: 'Надсилаємо замовлення…',
     nothingChosen: 'Позначте хоча б один товар для замовлення.',
+    /** The order and the store's cart together fall short of its minimum order. */
+    belowMinimum: (store: string, minimum: string, more: string) =>
+      `${store} приймає замовлення від ${minimum} разом із тим, що вже є у вашому кошику ${store}. Додайте ще на ${more} — тут або на сайті ${store}, інакше оформити замовлення там не вийде.`,
     pickerTitle: (name: string) => `Товар для «${name}»`,
     search: 'Пошук у магазині',
     searching: 'Шукаємо…',

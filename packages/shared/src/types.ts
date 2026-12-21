@@ -1134,10 +1134,22 @@ export interface StoreOrderDraftLine {
   alternatives: StoreProduct[];
 }
 
+/**
+ * A store's minimum order, and what the user's own cart there counts towards
+ * it already: an order the store keeps in that cart (ATB) is finished there
+ * only once the whole cart reaches the minimum. Minor units.
+ */
+export interface StoreMinimumOrder {
+  amount: number;
+  inStoreCart: number;
+}
+
 /** `GET .../shopping-lists/:listId/order-draft`: the list's entries still to buy, each matched to a product. */
 export interface StoreOrderDraft {
   provider: StoreProviderInfo;
   lines: StoreOrderDraftLine[];
+  /** The store's minimum order where it has one; `null` where it has none, or did not say. */
+  minimumOrder: StoreMinimumOrder | null;
 }
 
 /** One product of an order, as the store priced it when the order was sent. */

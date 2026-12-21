@@ -669,6 +669,9 @@ const en = {
     placeShort: 'Order',
     placing: 'Sending the order…',
     nothingChosen: 'Tick at least one product to order.',
+    /** The order and the store's cart together fall short of its minimum order. */
+    belowMinimum: (store: string, minimum: string, more: string) =>
+      `${store} takes orders from ${minimum}, counting what is already in your ${store} cart. Add ${more} more, here or on ${store}'s site, or the order cannot be finished there.`,
     pickerTitle: (name: string) => `Product for ${name}`,
     search: 'Search the store',
     searching: 'Searching…',

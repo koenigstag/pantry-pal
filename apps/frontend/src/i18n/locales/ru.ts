@@ -614,6 +614,9 @@ export const ru = {
     placeShort: 'Заказать',
     placing: 'Отправляем заказ…',
     nothingChosen: 'Отметьте хотя бы один товар для заказа.',
+    /** The order and the store's cart together fall short of its minimum order. */
+    belowMinimum: (store: string, minimum: string, more: string) =>
+      `${store} принимает заказы от ${minimum} вместе с тем, что уже лежит в вашей корзине ${store}. Добавьте ещё на ${more} — здесь или на сайте ${store}, иначе оформить заказ там не получится.`,
     pickerTitle: (name: string) => `Товар для «${name}»`,
     search: 'Поиск в магазине',
     searching: 'Ищем…',

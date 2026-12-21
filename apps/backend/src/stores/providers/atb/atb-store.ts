@@ -3,6 +3,7 @@ import {
   localeLookupOrder,
   STORE_ORDER_STATUS,
   STORE_PROVIDER,
+  type StoreMinimumOrder,
   type StoreProduct,
   type StoreProviderInfo,
 } from '@pantry-pal/shared';
@@ -22,6 +23,7 @@ import { ATB_ORIGIN, AtbHttp, type AtbResponse, type Fetch } from './atb-http';
 import {
   isSignedIn,
   packageSizeOf,
+  parseCartTotals,
   parseCsrfToken,
   parseForms,
   parseProductPage,
@@ -188,6 +190,21 @@ export class AtbStoreProvider implements StoreProvider {
     });
     this.keep(context, http);
     return pages.filter((product): product is StoreProduct => product !== null);
+  }
+
+  /**
+   * ATB's minimum order, as its cart page states it, and what the cart holds:
+   * the user's own cart where they linked their account, a guest's empty one
+   * otherwise. The whole cart must reach the minimum before ATB lets the order
+   * be finished.
+   */
+  async orderMinimum(context: StoreRequestContext): Promise<StoreMinimumOrder> {
+    const http = this.session(context);
+    const page = await http.get('/shop/cart/index');
+    this.expectPage(page, 'cart');
+    this.keep(context, http);
+    const { minimum, inCart } = parseCartTotals(page.text);
+    return { amount: minimum, inStoreCart: inCart };
   }
 
   async placeOrder(

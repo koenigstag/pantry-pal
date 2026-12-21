@@ -143,3 +143,25 @@ export function codeForm(uid = 'JCSxs70Sl2ju81rKRZDXY', flash = 'Введіть 
     </form>
   </body></html>`;
 }
+
+/**
+ * ATB's cart page, cut down to its totals: the minimum order sits on the order
+ * button only while it is disabled, as it was on 2026-12-21 for an account with
+ * no store or way of delivery chosen.
+ */
+export function cartPage({
+  total = '10.90',
+  minimum = '199' as string | null,
+}: { total?: string | null; minimum?: string | null } = {}): string {
+  return page(
+    `<div class="cart-total">
+      ${total === null ? '' : `<div class="cart-total__price-name">Вартість товарів: <span class="total-amount">${total}</span></div>`}
+      ${
+        minimum === null
+          ? '<a href="/shop/checkout/index" class="cart-total__send-order">Оформити замовлення</a>'
+          : `<button class=" cart-total__order-disable" data-city-open data-city-address data-minsumorder="${minimum}"> Оберіть магазин та спосіб доставки </button>`
+      }
+    </div>`,
+    true,
+  );
+}

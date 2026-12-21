@@ -976,6 +976,13 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
   store's order. One search per entry, four at a time, 45 seconds for the
   whole form. A list with no store, or one the server no longer offers, is a
   409 `store-changed`.
+- **A store's minimum order** comes with the form (`minimumOrder`) from a
+  provider that has one (`StoreProvider.orderMinimum`): the amount, and what
+  the user's own cart at the store holds towards it already, for the form to
+  warn about. Only a warning: a store that does not answer leaves it `null`,
+  logged, and an order below it is still sent. ATB reads both off its cart
+  page (`parseCartTotals`): `data-minsumorder` on the disabled order button,
+  else 199 UAH as ATB's own script assumes, and `total-amount`.
 - **Placing an order** (`POST .../orders`, `PlaceStoreOrderDto`), in order:
   1. The id is the client's. One that exists answers with that order as it
      stands — a replay after a lost answer — and on another list is a 409.
@@ -1088,6 +1095,8 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
       `/shop/checkout/index` redirects home. That account had neither, so its
       prices were the default branch's (`shopid` 101332) and the checkout page
       was not seen. Choosing them is the user's, on ATB's site.
+    - The minimum order warning, against that same account, counted the
+      matches already in its ATB cart: 199.00 − 10.90 − 114.85 = 73.25 more.
     - Not tried yet: how long a session lasts.
 - **The other candidates**, surveyed on 2026-12-20 with a few public GETs each:
   - **Silpo** has an official MCP server for buyers, `https://mcp.silpo.ua/mcp`,

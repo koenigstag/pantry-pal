@@ -579,6 +579,9 @@ export const de = {
     placeShort: 'Bestellen',
     placing: 'Bestellung wird gesendet…',
     nothingChosen: 'Mindestens ein Produkt zum Bestellen anhaken.',
+    /** The order and the store's cart together fall short of its minimum order. */
+    belowMinimum: (store: string, minimum: string, more: string) =>
+      `${store} nimmt Bestellungen ab ${minimum} an, zusammen mit dem, was schon im Warenkorb bei ${store} liegt. Es fehlen noch ${more} — hier oder auf der Website von ${store} ergänzen, sonst lässt sich die Bestellung dort nicht abschließen.`,
     pickerTitle: (name: string) => `Produkt für „${name}“`,
     search: 'Im Shop suchen',
     searching: 'Suche läuft…',

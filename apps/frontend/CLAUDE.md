@@ -700,6 +700,10 @@ has the providers and what the server does with an order.
   whose account a store uses and signs out of it.
 - **An order left in the store's cart** (`in-cart`) says so, and links to the
   store's cart to finish it there: delivery, and payment on receipt.
+- **Below a store's minimum order** (`StoreOrderDraft.minimumOrder`), the form
+  says how much more is needed, counting what the user's cart at the store holds
+  already (`shortOfMinimum`), and so does the in-cart outcome. Only a warning:
+  the order can still be sent, and filled up on the store's site.
 - **Store names**: the demo store and ATB are named by the catalog (`АТБ` in
   Ukrainian and Russian, `ATB` elsewhere, `storeName`); any other store as it
   names itself.

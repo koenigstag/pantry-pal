@@ -33,6 +33,7 @@ import {
   type ShoppingListStore,
   type StoreAccount,
   type StoreAccountErrorCode,
+  type StoreMinimumOrder,
   type StoreOrder,
   type StoreOrderDraft,
   type StoreOrderDraftLine,
@@ -347,6 +348,7 @@ export class StoresService {
         ]),
       );
 
+      const minimumOrder = this.minimumOrder(provider, context);
       const lines = await mapConcurrently(
         // An entry whose item is gone (deleted a moment ago) has nothing to order.
         entries.flatMap((entry) => {
@@ -393,8 +395,27 @@ export class StoresService {
         },
       );
 
-      return { provider: provider.info, lines };
+      return { provider: provider.info, lines, minimumOrder: await minimumOrder };
     });
+  }
+
+  /**
+   * The store's minimum order, for the form to warn about. Only a warning, so a
+   * store that does not answer leaves it out rather than failing the form.
+   */
+  private async minimumOrder(
+    provider: StoreProvider,
+    context: StoreRequestContext,
+  ): Promise<StoreMinimumOrder | null> {
+    if (provider.orderMinimum === undefined) return null;
+    try {
+      return await provider.orderMinimum(context);
+    } catch (error) {
+      this.logger.warn(
+        `${provider.code} did not say its minimum order: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
   }
 
   /** A list's orders, newest first. */

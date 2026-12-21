@@ -583,6 +583,9 @@ export const fr = {
     placeShort: 'Commander',
     placing: 'Envoi de la commande…',
     nothingChosen: 'Cochez au moins un produit à commander.',
+    /** The order and the store's cart together fall short of its minimum order. */
+    belowMinimum: (store: string, minimum: string, more: string) =>
+      `${store} accepte les commandes à partir de ${minimum}, en comptant ce qui est déjà dans votre panier ${store}. Ajoutez encore ${more}, ici ou sur le site de ${store}, sinon la commande ne pourra pas y être terminée.`,
     pickerTitle: (name: string) => `Produit pour ${q(name)}`,
     search: 'Rechercher dans le magasin',
     searching: 'Recherche…',

@@ -1,5 +1,6 @@
 import type {
   STORE_ORDER_STATUS,
+  StoreMinimumOrder,
   StoreProduct,
   StoreProviderCode,
   StoreProviderInfo,
@@ -114,6 +115,13 @@ export interface StoreProvider {
    * availability included. An id the store does not know is left out.
    */
   products(ids: readonly string[], context: StoreRequestContext): Promise<StoreProduct[]>;
+
+  /**
+   * The store's minimum order for the user, and what their cart there holds
+   * already, for the order form to warn about; `null` where there is none.
+   * Only a warning, so a failure here is the service's to swallow.
+   */
+  orderMinimum?(context: StoreRequestContext): Promise<StoreMinimumOrder | null>;
 
   /**
    * Sends an order; resolves once the store took it, or holds it in the user's

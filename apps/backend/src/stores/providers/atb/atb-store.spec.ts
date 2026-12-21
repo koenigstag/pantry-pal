@@ -11,7 +11,7 @@ import {
 } from '../../store-provider';
 import type { Fetch } from './atb-http';
 import { AtbStoreProvider, findCodeForm, rawPhoneOf } from './atb-store';
-import { codeForm, page, phoneForm, productPage, searchCard } from './atb.fixtures';
+import { cartPage, codeForm, page, phoneForm, productPage, searchCard } from './atb.fixtures';
 
 /*
  * ATB's site, faked: each route answers like the real one did, and every
@@ -287,6 +287,20 @@ describe('AtbStoreProvider sign-in', () => {
       new AtbStoreProvider(atb.fetch).signIn.start('+380671234567', context()),
     ).rejects.toThrow(StoreUnreachableError);
     expect(atb.sent.map((sent) => sent.url.host)).toEqual(['www.atbmarket.com']);
+  });
+});
+
+describe('AtbStoreProvider.orderMinimum', () => {
+  it('reads the minimum and the cart’s total from the user’s cart page', async () => {
+    const atb = fakeAtb({
+      'GET www.atbmarket.com/shop/cart/index': () => html(cartPage({ total: '150.40' })),
+    });
+    const account = signedInSession();
+    await expect(new AtbStoreProvider(atb.fetch).orderMinimum(context(account))).resolves.toEqual({
+      amount: 19_900,
+      inStoreCart: 15_040,
+    });
+    expect(atb.sent[0]?.headers.Cookie).toBe('_identity-shop=me');
   });
 });
 

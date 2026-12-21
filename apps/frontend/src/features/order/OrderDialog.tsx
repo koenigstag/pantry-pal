@@ -6,6 +6,7 @@ import {
   STORE_ORDER_STATUS,
   type ShoppingList,
   type StoreOrder,
+  type StoreMinimumOrder,
   type StoreOrderDraft,
   type StoreProduct,
   type StoreProviderInfo,
@@ -25,6 +26,7 @@ import {
   initialLines,
   markRefused,
   orderedLines,
+  shortOfMinimum,
   toOrderDto,
   totalOf,
   withProduct,
@@ -314,6 +316,13 @@ export const OrderDialog = observer(function OrderDialog({
                   </p>
                 )}
 
+                <BelowMinimum
+                  storeLabel={storeName(provider)}
+                  minimum={view.draft.minimumOrder}
+                  total={total}
+                  currency={currency}
+                />
+
                 {error !== null && (
                   <p
                     role="alert"
@@ -354,7 +363,12 @@ export const OrderDialog = observer(function OrderDialog({
         )}
 
         {view.kind === 'placed' && provider !== null && (
-          <Placed order={view.order} storeLabel={storeName(provider)} onDone={onClose} />
+          <Placed
+            order={view.order}
+            storeLabel={storeName(provider)}
+            minimum={view.draft.minimumOrder}
+            onDone={onClose}
+          />
         )}
       </div>
 
@@ -496,13 +510,44 @@ const OrderLine = observer(function OrderLine({
 });
 
 /** The store took the order. Replaces the form, so its heading takes focus. */
+/**
+ * Says how much more a store's minimum order needs, counting what the user's
+ * cart there holds already. Only a warning: the order can still be sent, and
+ * filled up on the store's site.
+ */
+function BelowMinimum({
+  storeLabel,
+  minimum,
+  total,
+  currency,
+}: {
+  storeLabel: string;
+  minimum: StoreMinimumOrder | null;
+  total: number;
+  currency: string;
+}): ReactElement | null {
+  const short = shortOfMinimum(minimum, total);
+  if (minimum === null || short === null) return null;
+  return (
+    <p className="rounded-lg bg-warn-soft px-4 py-3 text-start text-sm text-ink">
+      {messages.order.belowMinimum(
+        storeLabel,
+        formatMoney(minimum.amount, currency),
+        formatMoney(short, currency),
+      )}
+    </p>
+  );
+}
+
 function Placed({
   order,
   storeLabel,
+  minimum,
   onDone,
 }: {
   order: StoreOrder;
   storeLabel: string;
+  minimum: StoreMinimumOrder | null;
   onDone: () => void;
 }): ReactElement {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -527,6 +572,16 @@ function Placed({
         {formatMoney(order.total, order.currency)}
       </p>
       {inCart && <p className="max-w-md text-ink">{t.inCart.text(storeLabel)}</p>}
+      {inCart && (
+        <div className="max-w-md">
+          <BelowMinimum
+            storeLabel={storeLabel}
+            minimum={minimum}
+            total={order.total}
+            currency={order.currency}
+          />
+        </div>
+      )}
       <p className="max-w-md text-sm text-ink-muted">{t.placedCart}</p>
       {order.externalUrl !== null &&
         (inCart ? (

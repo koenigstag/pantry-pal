@@ -1,5 +1,6 @@
 import {
   MAX_STORE_ORDER_QUANTITY,
+  type StoreMinimumOrder,
   type StoreOrderDraft,
   type StoreOrderDraftLine,
   type StoreProduct,
@@ -100,4 +101,15 @@ export function toOrderDto(
     })),
     ...(note !== '' && { comment: note }),
   };
+}
+
+/**
+ * How much more the order needs for the store's minimum, counting what the
+ * user's cart there holds already; `null` when it reaches it, or the store has
+ * none. Minor units.
+ */
+export function shortOfMinimum(minimum: StoreMinimumOrder | null, total: number): number | null {
+  if (minimum === null) return null;
+  const short = minimum.amount - minimum.inStoreCart - total;
+  return short > 0 ? short : null;
 }

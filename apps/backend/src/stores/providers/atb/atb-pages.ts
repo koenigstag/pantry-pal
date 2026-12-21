@@ -205,6 +205,26 @@ export function parseProductPage(html: string): AtbProductPage | null {
   };
 }
 
+/**
+ * The minimum order ATB's own script assumes when its cart page states none:
+ * the page puts it only on the order button while that is disabled.
+ */
+export const ATB_DEFAULT_MINIMUM_ORDER = 19_900;
+
+/**
+ * The cart page's minimum order (`data-minsumorder` on the disabled order
+ * button, else ATB's own default) and what the cart holds already
+ * (`total-amount`, 0 for an empty cart), in kopiykas.
+ */
+export function parseCartTotals(html: string): { minimum: number; inCart: number } {
+  const minimum = /\bdata-minsumorder="([^"]*)"/.exec(html)?.[1];
+  const total = /class="total-amount"[^>]*>\s*([\d.,]+)/.exec(html)?.[1];
+  return {
+    minimum: (minimum === undefined ? null : priceToKopiykas(minimum)) ?? ATB_DEFAULT_MINIMUM_ORDER,
+    inCart: (total === undefined ? null : priceToKopiykas(total)) ?? 0,
+  };
+}
+
 /** The CSRF token the site's scripts send with every write, from the page's `<meta>`. */
 export function parseCsrfToken(html: string): string | null {
   const meta = /<meta\b[^>]*name="csrf-token"[^>]*>/.exec(html)?.[0];

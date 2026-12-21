@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ATB_DEFAULT_MINIMUM_ORDER,
   decodeHtml,
   isSignedIn,
   packageSizeOf,
+  parseCartTotals,
   parseCsrfToken,
   parseForms,
   parseProductPage,
@@ -11,7 +13,7 @@ import {
   priceToKopiykas,
   signInMessage,
 } from './atb-pages';
-import { codeForm, page, phoneForm, productPage, searchCard } from './atb.fixtures';
+import { cartPage, codeForm, page, phoneForm, productPage, searchCard } from './atb.fixtures';
 
 describe('priceToKopiykas', () => {
   it('reads hryvnias with kopiykas, without a float', () => {
@@ -154,5 +156,21 @@ describe('decodeHtml', () => {
     expect(decodeHtml(' Чай&nbsp;&#171;Ахмад&#187;  &amp;  &#x441;ахар ')).toBe(
       'Чай\u00A0«Ахмад» & сахар',
     );
+  });
+});
+
+describe('parseCartTotals', () => {
+  it('reads the minimum off the disabled order button, and what the cart holds', () => {
+    expect(parseCartTotals(cartPage({ total: '10.90', minimum: '199' }))).toEqual({
+      minimum: 19_900,
+      inCart: 1090,
+    });
+  });
+
+  it('falls back to ATB’s own minimum where the page states none, and to an empty cart', () => {
+    expect(parseCartTotals(cartPage({ total: null, minimum: null }))).toEqual({
+      minimum: ATB_DEFAULT_MINIMUM_ORDER,
+      inCart: 0,
+    });
   });
 });
