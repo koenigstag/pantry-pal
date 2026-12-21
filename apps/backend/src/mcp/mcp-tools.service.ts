@@ -20,6 +20,8 @@ import {
   MAX_ITEM_NAME_LENGTH,
   MAX_OWN_INGREDIENT_NAMES,
   MAX_OWN_INGREDIENT_PARENTS,
+  MAX_RECIPE_SOURCE_LENGTH,
+  MAX_RECIPE_URL_LENGTH,
   OWN_INGREDIENT_ID_PREFIX,
   SUPPORTED_LANGUAGES,
   type PantryItem,
@@ -27,6 +29,8 @@ import {
 import {
   ApplyAssistantActionsDto,
   CreateOwnIngredientDto,
+  CreateOwnRecipeDto,
+  ImportRecipeDto,
   validateDto,
 } from '@pantry-pal/shared/dto';
 
@@ -38,8 +42,11 @@ import { HouseholdsService } from '../households/households.service';
 import { MembershipService } from '../households/membership.service';
 import type { PantryAuthExtra } from '../oauth/oauth-provider';
 import { OwnIngredientsService } from '../recipes/own-ingredients.service';
+import { RecipeImportError } from '../recipes/page-fetcher';
+import { RecipesService } from '../recipes/recipes.service';
 import { ACTIONS_SCHEMA } from './action-schema';
 import { MCP_INSTRUCTIONS } from './instructions';
+import { listedRecipe, readRecipe, unmatchedNames } from './recipe-view';
 
 const householdId = {
   type: 'string',
@@ -163,6 +170,105 @@ const TOOLS: Tool[] = [
       openWorldHint: false,
     },
   },
+  {
+    name: 'list_recipes',
+    title: 'List recipes',
+    description:
+      "The recipes the household sees, in the user's language: its own (own) and the shared recommendations, each with how many of its listed ingredients are at home (atHome of ingredients) and whether it is among the household's favourites. For what to cook from what is at home, read the ones with the fewest missing.",
+    inputSchema: {
+      type: 'object',
+      properties: { householdId },
+      required: ['householdId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'get_recipe',
+    title: 'Read a recipe',
+    description:
+      "One recipe in the user's language where it has a translation: its ingredients with amounts and whether each is at home, its steps, and the Cooklang text it was written as.",
+    inputSchema: {
+      type: 'object',
+      properties: { householdId, recipeId: { type: 'string', format: 'uuid' } },
+      required: ['householdId', 'recipeId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'add_recipe',
+    title: 'Add a recipe of the household',
+    description: `Keeps a recipe as the household's own, written as Cooklang text (https://cooklang.org). Its ingredients are matched to the shared ingredients and the household's own; the answer lists the names nothing matched, which create_ingredient can add. How to write it:
+- A metadata block first, between --- lines: title (required), and servings, time, description, tags where known.
+- One paragraph per step. Each ingredient where it is used: @name{amount%unit}, @name{} without an amount; a name of several words needs the braces. The name is the thing as sold, in the nominative ("пшеничная мука"); when the sentence wants another form, write @пшеничная мука|муку{200%г}.
+- Cookware as #pot{}, timers as ~{20%min} with English units (min, h, s).
+Write it in one language, the user's unless they ask otherwise, and say which.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        householdId,
+        language: {
+          type: 'string',
+          enum: [...SUPPORTED_LANGUAGES],
+          description: 'The language the text is written in.',
+        },
+        source: {
+          type: 'string',
+          minLength: 1,
+          maxLength: MAX_RECIPE_SOURCE_LENGTH,
+          description: 'The recipe as Cooklang text.',
+        },
+      },
+      required: ['householdId', 'language', 'source'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: 'import_recipe',
+    title: 'Import a recipe from a page',
+    description:
+      "Keeps the recipe a web page marks up (schema.org Recipe, as most recipe sites do) as the household's own, as the app's Add by link does: the server reads the page itself. A page imported before answers with that copy. Some sites refuse the server; write the recipe with add_recipe then, if the user wants it.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        householdId,
+        url: { type: 'string', maxLength: MAX_RECIPE_URL_LENGTH, description: 'http or https.' },
+      },
+      required: ['householdId', 'url'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: 'delete_recipe',
+    title: "Delete a household's recipe",
+    description:
+      "Deletes one of the household's own recipes for good, with its translations. Only when the user asks for exactly that recipe to go. Shared recommendations cannot be deleted.",
+    inputSchema: {
+      type: 'object',
+      properties: { householdId, recipeId: { type: 'string', format: 'uuid' } },
+      required: ['householdId', 'recipeId'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
 ];
 
 const text = (value: string): CallToolResult => ({ content: [{ type: 'text', text: value }] });
@@ -193,6 +299,7 @@ export class McpToolsService {
     private readonly categories: CategoriesRepository,
     private readonly ingredients: IngredientsRepository,
     private readonly ownIngredients: OwnIngredientsService,
+    private readonly recipes: RecipesService,
   ) {}
 
   createServer(): Server {
@@ -209,6 +316,7 @@ export class McpToolsService {
         return await this.call(request.params.name, userId, args);
       } catch (error) {
         // A refusal the assistant can act on: what was wrong, in the services' words.
+        if (error instanceof RecipeImportError) return refused(`${error.message} (${error.code})`);
         const http = error instanceof HttpException ? error : translateDatabaseError(error);
         if (http !== undefined) return refused(messageOf(http));
         throw error;
@@ -324,6 +432,52 @@ export class McpToolsService {
         );
       }
 
+      case 'list_recipes': {
+        const membership = await this.membership.resolve(stringArg(args, 'householdId'), userId);
+        const user = await this.user(userId);
+        return json((await this.recipes.list(membership, user.locale)).map(listedRecipe));
+      }
+
+      case 'get_recipe': {
+        const membership = await this.membership.resolve(stringArg(args, 'householdId'), userId);
+        const user = await this.user(userId);
+        return json(
+          readRecipe(await this.recipes.get(membership, uuidArg(args, 'recipeId'), user.locale)),
+        );
+      }
+
+      case 'add_recipe': {
+        const membership = await this.membership.resolve(stringArg(args, 'householdId'), userId);
+        const dto = validateDto(CreateOwnRecipeDto, {
+          source: args.source,
+          language: args.language,
+        });
+        if (!dto.ok) return refusedDto('Nothing was added.', dto.errors);
+        const user = await this.user(userId);
+        const recipe = await this.recipes.createOwn(membership, userId, user.locale, dto.value);
+        return json({ id: recipe.id, title: recipe.title, unmatched: unmatchedNames(recipe) });
+      }
+
+      case 'import_recipe': {
+        const membership = await this.membership.resolve(stringArg(args, 'householdId'), userId);
+        const dto = validateDto(ImportRecipeDto, { url: args.url });
+        if (!dto.ok) return refusedDto('Nothing was imported.', dto.errors);
+        const user = await this.user(userId);
+        const recipe = await this.recipes.import(membership, userId, user.locale, dto.value);
+        return json({
+          id: recipe.id,
+          title: recipe.title,
+          language: recipe.locale,
+          unmatched: unmatchedNames(recipe),
+        });
+      }
+
+      case 'delete_recipe': {
+        const membership = await this.membership.resolve(stringArg(args, 'householdId'), userId);
+        await this.recipes.remove(membership, uuidArg(args, 'recipeId'));
+        return text('Deleted.');
+      }
+
       default:
         return refused(`Unknown tool: ${tool}`);
     }
@@ -341,6 +495,25 @@ function userOf(authInfo: AuthInfo | undefined): string {
   const extra = authInfo?.extra as Partial<PantryAuthExtra> | undefined;
   if (typeof extra?.userId !== 'string') throw new UnauthorizedException('No user for this token');
   return extra.userId;
+}
+
+/** A uuid argument: anything else is a 400 here rather than Postgres refusing to cast it. */
+function uuidArg(args: Record<string, unknown>, name: string): string {
+  const value = stringArg(args, name);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+    throw new HttpException(`${name} is not an id`, 400);
+  }
+  return value;
+}
+
+/** A DTO's refusal, field by field. */
+function refusedDto(
+  lead: string,
+  errors: ReadonlyArray<{ property: string; messages: readonly string[] }>,
+): CallToolResult {
+  return refused(
+    `${lead} ${errors.map((error) => `${error.property}: ${error.messages.join('; ')}`).join('\n')}`,
+  );
 }
 
 function stringArg(args: Record<string, unknown>, name: string): string {

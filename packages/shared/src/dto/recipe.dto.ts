@@ -1,7 +1,7 @@
 import { IsIn, IsOptional, IsString, IsUrl, Length, MaxLength, ValidateBy } from 'class-validator';
 
 import { MAX_RECIPE_SOURCE_LENGTH, MAX_RECIPE_URL_LENGTH } from '../constants';
-import { TRANSLATION_LOCALES } from '../utils/locale';
+import { SUPPORTED_LANGUAGES, TRANSLATION_LOCALES } from '../utils/locale';
 import { IsOmittable, Trim } from './decorators';
 
 const URL_OPTIONS: Parameters<typeof IsUrl>[0] = {
@@ -16,6 +16,21 @@ export class ImportRecipeDto {
   @MaxLength(MAX_RECIPE_URL_LENGTH)
   @IsUrl(URL_OPTIONS)
   url!: string;
+}
+
+/**
+ * A household's own recipe written as Cooklang text, as an assistant over MCP
+ * writes one: its `title` metadata is required, and `language` says which of
+ * the app's languages it is written in, for matching its ingredients.
+ */
+export class CreateOwnRecipeDto {
+  @IsString()
+  @Length(1, MAX_RECIPE_SOURCE_LENGTH)
+  source!: string;
+
+  /** A language of `SUPPORTED_LOCALES`, without its region: `uk`, `fr`. */
+  @IsIn([...SUPPORTED_LANGUAGES])
+  language!: string;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
