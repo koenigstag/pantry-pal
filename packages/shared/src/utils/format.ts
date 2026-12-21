@@ -9,6 +9,7 @@ export function formatQuantity(quantity: number, unitLabel: string): string {
   return `${quantity} ${unitLabel}`;
 }
 
+/** The first letter a capital, the rest as it is: `молоко` -> `Молоко`, `UHT milk` stays. */
 export function titleCase(value: string): string {
   return value.length === 0 ? value : value[0]!.toUpperCase() + value.slice(1);
 }

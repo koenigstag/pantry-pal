@@ -1,4 +1,9 @@
-import { COUNT_UNIT, type IngredientItemSuggestion, type PantryItem } from '@pantry-pal/shared';
+import {
+  COUNT_UNIT,
+  titleCase,
+  type IngredientItemSuggestion,
+  type PantryItem,
+} from '@pantry-pal/shared';
 import { Check, ChevronDown, Home, PackagePlus, ShoppingCart } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import { useEffect, useState, type ReactElement } from 'react';
@@ -108,15 +113,17 @@ export const MissingIngredientSheet = observer(function MissingIngredientSheet({
   async function addToPantry(): Promise<string | null> {
     const locationId = destination;
     if (locationId === null) return messages.recipes.changeFailed;
+    // The recipe writes it lowercase, as inside a sentence; an item's name starts with a capital.
+    const name = titleCase(current.name);
     const failure = await pantry.addItem({
-      name: current.name,
+      name,
       locationId,
       category: category ?? 'other',
       ingredientId: current.ingredientId,
       quantity: 1,
       unit: COUNT_UNIT,
     });
-    return failure ?? messages.recipes.missing.itemAdded(current.name);
+    return failure ?? messages.recipes.missing.itemAdded(name);
   }
 
   async function buy(): Promise<string | null> {
