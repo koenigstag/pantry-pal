@@ -1072,12 +1072,23 @@ store takes one. Designed on 2026-12-20; `src/stores/`.
     request leaving directly got the page without them, whatever its headers.
     Check the search from the production host (`GET .../stores/atb/products?q=`)
     before relying on it.
-  - **Tried on a real account on 2026-12-21**: the sign-in, code included,
-    went through, and the session read ATB's pages as signed in, at the
-    signed-in price — lower than a guest's (30.87 rather than 34.30 for a
-    kefir), so the order form shows the user's own prices. `isSignedIn` told
-    the two apart both ways. Not tried yet: filling the real cart, that the
-    user sees that cart on ATB's site, and how long a session lasts.
+  - **Tried on a real account on 2026-12-21**, with its owner's leave:
+    - The sign-in, code included, went through, and the session read ATB's
+      pages as signed in, at the signed-in price — lower than a guest's (30.87
+      rather than 34.30 for a kefir), so the order form shows the user's own
+      prices. `isSignedIn` told the two apart both ways.
+    - An order of one box of matches, through the app's own routes, put it in
+      the account's real cart: `wcart` then held it (its lines are
+      `{qty, measure, code}`, `code` being the product id), and ATB's cart page
+      showed it, signed in. The entry moved into the app's cart.
+    - **Checking out needs more than a cart.** ATB's cart page disables
+      "Оформити замовлення" until the account has a store and a way of delivery
+      chosen ("Оберіть магазин та спосіб доставки"), and asks for a minimum
+      order (`data-minsumorder`, 199 UAH then); until both hold,
+      `/shop/checkout/index` redirects home. That account had neither, so its
+      prices were the default branch's (`shopid` 101332) and the checkout page
+      was not seen. Choosing them is the user's, on ATB's site.
+    - Not tried yet: how long a session lasts.
 - **The other candidates**, surveyed on 2026-12-20 with a few public GETs each:
   - **Silpo** has an official MCP server for buyers, `https://mcp.silpo.ua/mcp`,
     behind OAuth 2.1 with dynamic registration and PKCE (verified): the user
