@@ -62,7 +62,8 @@ export const AppShell = observer(function AppShell(): ReactElement {
         aria-label={messages.nav.label}
         className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <ul className="grid grid-cols-5">
+        {/* One equal column per tab, however many there are: a fixed count drifts. */}
+        <ul className="grid auto-cols-fr grid-flow-col">
           {NAV_ITEMS.map((item) => (
             <li key={item.path}>
               <NavLink
