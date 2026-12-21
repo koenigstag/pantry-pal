@@ -257,9 +257,53 @@ export const MAX_RECIPES_PER_HOUSEHOLD = 1000;
 /**
  * The shape of `Recipe.document`, the JSON the server parses from Cooklang.
  * Raised whenever that shape changes; `POST /admin/recipes/relink` parses
- * every stored text again from its `source`. Version 2 added `ingredientId`.
+ * every stored text again from its `source`. Version 2 added `ingredientId`,
+ * version 3 an ingredient's `alias`.
  */
-export const RECIPE_DOCUMENT_VERSION = 2;
+export const RECIPE_DOCUMENT_VERSION = 3;
+
+/** How many ingredients one "Buy what is missing" may put on a list at once. */
+export const MAX_RECIPE_SHOPPING_ITEMS = 50;
+/** How many items "I have this at home" suggests for one ingredient. */
+export const RECIPE_CANDIDATE_LIMIT = 5;
+/** The most servings "Cooked" scales a recipe to. */
+export const MAX_COOK_SERVINGS = 100;
+/** How many ingredients, and units in all, one "Cooked" may change. */
+export const MAX_COOK_LINES = 100;
+export const MAX_COOK_UNIT_CHANGES = 500;
+
+/**
+ * Why "Cooked" takes nothing off the shelves for one of a recipe's
+ * ingredients, as the preview says it.
+ */
+export const COOK_SKIP_REASON = {
+  /** The household always has it (a staple), and no item stands for it. */
+  Staple: 'staple',
+  /** Nothing at home is that ingredient. */
+  NotAtHome: 'not-at-home',
+  /** The recipe's name for it matched no ingredient. */
+  Unknown: 'unknown',
+  /** "To taste", a pinch, a clove: an amount nothing can be measured against. */
+  NoAmount: 'no-amount',
+  /** The item says no size, so a mass or volume cannot be measured against it. */
+  NoSize: 'no-size',
+  /** The recipe gives a volume where the item holds a mass, or the other way round. */
+  OtherMeasure: 'other-measure',
+  /** Less than one percent of a unit: nothing would change. */
+  Negligible: 'negligible',
+} as const;
+export type CookSkipReason = (typeof COOK_SKIP_REASON)[keyof typeof COOK_SKIP_REASON];
+
+/** Why "Cooked" or its undo was refused: the `code` of the 409. */
+export const COOK_ERROR = {
+  /** This confirmation was applied already: a repeated tap, or a retry. */
+  AlreadyApplied: 'already-applied',
+  /** The shelves changed since the preview: preview again. */
+  Stale: 'stale',
+  /** Undone already. */
+  AlreadyUndone: 'already-undone',
+} as const;
+export type CookErrorCode = (typeof COOK_ERROR)[keyof typeof COOK_ERROR];
 
 /** Why a page could not be imported as a recipe: the `code` of the 4xx answer. */
 export const RECIPE_IMPORT_ERROR = {

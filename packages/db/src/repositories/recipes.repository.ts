@@ -3,14 +3,17 @@ import { and, asc, count, desc, eq, getTableColumns, inArray, isNull, or, sql } 
 
 import type { Database } from '../client';
 import {
+  householdStaples,
   ingredientParents,
   items,
+  recipeCooks,
   recipeFavourites,
   recipes,
   recipeTranslations,
   type NewRecipeRow,
   type NewRecipeTranslationRow,
   type RecipeRow,
+  type RecipeCookRow,
   type RecipeTranslationRow,
   subItems,
 } from '../schema';
@@ -36,10 +39,11 @@ export type CreateRecipeInput = Pick<
   | 'sourceUrl'
   | 'imageUrl'
   | 'createdBy'
->;
+> &
+  Partial<Pick<NewRecipeRow, 'slug'>>;
 
 export type UpdateRecipeInput = Partial<
-  Pick<NewRecipeRow, 'locale' | 'title' | 'source' | 'document' | 'sourceUrl' | 'imageUrl'>
+  Pick<NewRecipeRow, 'locale' | 'title' | 'source' | 'document' | 'sourceUrl' | 'imageUrl' | 'slug'>
 >;
 
 /**
@@ -63,6 +67,7 @@ export class RecipesRepository {
         document: recipes.document,
         sourceUrl: recipes.sourceUrl,
         imageUrl: recipes.imageUrl,
+        slug: recipes.slug,
         createdBy: recipes.createdBy,
         createdAt: recipes.createdAt,
         updatedAt: recipes.updatedAt,
@@ -173,28 +178,143 @@ export class RecipesRepository {
   }
 
   /**
-   * The ingredients the household has, as a recipe asks for them: those of its
-   * active items with a unit on the shelf, and every ingredient above them in
-   * the taxonomy, since cheddar is cheese and whole milk is milk.
+   * The ingredients the household has, as a recipe asks for them:
+   *
+   * - `stocked`: those of its active items with a unit on the shelf, and every
+   *   ingredient above them in the taxonomy, since cheddar is cheese and whole
+   *   milk is milk;
+   * - `staples`: those it always has, with every ingredient above and below
+   *   them, so a staple of salt covers sea salt too;
+   * - `general`: every ingredient below an item's, however deep: a household
+   *   with "flour" has something like the wheat flour a recipe asks for, though
+   *   not surely that.
    */
-  async stockedIngredientIds(householdId: string): Promise<Set<string>> {
-    const result = await this.db.execute<{ id: string }>(sql`
-      with recursive stocked(id) as (
-        select distinct i.ingredient_id
-        from ${items} i
-        where i.household_id = ${householdId}
-          and i.ingredient_id is not null
-          and i.deleted_at is null
-          and i.status = ${ITEM_STATUS.Active}
-          and exists (
-            select 1 from ${subItems} s
-            where s.item_id = i.id and s.deleted_at is null and s.status = ${ITEM_STATUS.Active}
-          )
-        union
-        select p.parent_id from ${ingredientParents} p join stocked on p.ingredient_id = stocked.id
+  async availability(
+    householdId: string,
+  ): Promise<{ stocked: Set<string>; staples: Set<string>; general: Set<string> }> {
+    const result = await this.db.execute<{
+      kind: 'stocked' | 'staple' | 'general';
+      id: string;
+    }>(sql`
+      with recursive
+        own(id) as (
+          select distinct i.ingredient_id
+          from ${items} i
+          where i.household_id = ${householdId}
+            and i.ingredient_id is not null
+            and i.deleted_at is null
+            and i.status = ${ITEM_STATUS.Active}
+            and exists (
+              select 1 from ${subItems} s
+              where s.item_id = i.id and s.deleted_at is null and s.status = ${ITEM_STATUS.Active}
+            )
+        ),
+        always(id) as (
+          select s.ingredient_id from ${householdStaples} s where s.household_id = ${householdId}
+        ),
+        up(id) as (
+          select id from own
+          union
+          select p.parent_id from ${ingredientParents} p join up on p.ingredient_id = up.id
+        ),
+        down(id) as (
+          select id from own
+          union
+          select p.ingredient_id from ${ingredientParents} p join down on p.parent_id = down.id
+        ),
+        always_up(id) as (
+          select id from always
+          union
+          select p.parent_id from ${ingredientParents} p join always_up a on p.ingredient_id = a.id
+        ),
+        always_down(id) as (
+          select id from always
+          union
+          select p.ingredient_id from ${ingredientParents} p join always_down a on p.parent_id = a.id
+        )
+      select 'stocked' as kind, id from up
+      union all select 'general', id from down
+      union all select 'staple', id from always_up
+      union all select 'staple', id from always_down`);
+    const sets = {
+      stocked: new Set<string>(),
+      staples: new Set<string>(),
+      general: new Set<string>(),
+    };
+    for (const row of result.rows) {
+      (row.kind === 'stocked'
+        ? sets.stocked
+        : row.kind === 'staple'
+          ? sets.staples
+          : sets.general
+      ).add(row.id);
+    }
+    return sets;
+  }
+
+  // ── What a household always has ────────────────────────────────────────────
+
+  async listStaples(householdId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ ingredientId: householdStaples.ingredientId })
+      .from(householdStaples)
+      .where(eq(householdStaples.householdId, householdId))
+      .orderBy(asc(householdStaples.createdAt), asc(householdStaples.ingredientId));
+    return rows.map((row) => row.ingredientId);
+  }
+
+  /** Answers whether it was new. */
+  async addStaple(householdId: string, ingredientId: string): Promise<boolean> {
+    const added = await this.db
+      .insert(householdStaples)
+      .values({ householdId, ingredientId })
+      .onConflictDoNothing()
+      .returning({ ingredientId: householdStaples.ingredientId });
+    return added.length > 0;
+  }
+
+  /** Answers whether it was there. */
+  async removeStaple(householdId: string, ingredientId: string): Promise<boolean> {
+    const removed = await this.db
+      .delete(householdStaples)
+      .where(
+        and(
+          eq(householdStaples.householdId, householdId),
+          eq(householdStaples.ingredientId, ingredientId),
+        ),
       )
-      select id from stocked`);
-    return new Set(result.rows.map((row) => row.id));
+      .returning({ ingredientId: householdStaples.ingredientId });
+    return removed.length > 0;
+  }
+
+  // ── Cooked ─────────────────────────────────────────────────────────────────
+
+  /**
+   * Records a cook under the client's key. Answers `false` when the key was
+   * used already: the confirmation was applied once, and must not be again.
+   */
+  async recordCook(row: typeof recipeCooks.$inferInsert): Promise<boolean> {
+    const inserted = await this.db
+      .insert(recipeCooks)
+      .values(row)
+      .onConflictDoNothing()
+      .returning({ id: recipeCooks.id });
+    return inserted.length > 0;
+  }
+
+  /** A cook of the household's, locked for undoing it. */
+  async lockCook(householdId: string, id: string): Promise<RecipeCookRow | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(recipeCooks)
+      .where(and(eq(recipeCooks.id, id), eq(recipeCooks.householdId, householdId)))
+      .for('update')
+      .limit(1);
+    return row;
+  }
+
+  async markCookUndone(id: string): Promise<void> {
+    await this.db.update(recipeCooks).set({ undoneAt: new Date() }).where(eq(recipeCooks.id, id));
   }
 
   /** Every recipe's original text, for relinking: household recipes and recommendations alike. */
@@ -239,6 +359,50 @@ export class RecipesRepository {
   }
 
   // ── Recommendations, through the admin API ─────────────────────────────────
+
+  /** The catalogue's recommendations by slug, with their translations' texts. */
+  async listCatalogue(): Promise<
+    Array<
+      Pick<RecipeRow, 'id' | 'slug' | 'locale' | 'source'> & {
+        version: number;
+        translations: Map<string, string>;
+      }
+    >
+  > {
+    const rows = await this.db
+      .select({
+        id: recipes.id,
+        slug: recipes.slug,
+        locale: recipes.locale,
+        source: recipes.source,
+        version: sql<number>`coalesce((${recipes.document} ->> 'version')::int, 0)`.mapWith(Number),
+      })
+      .from(recipes)
+      .where(and(isNull(recipes.householdId), sql`${recipes.slug} is not null`));
+    if (rows.length === 0) return [];
+    const translations = await this.db
+      .select({
+        recipeId: recipeTranslations.recipeId,
+        locale: recipeTranslations.locale,
+        source: recipeTranslations.source,
+      })
+      .from(recipeTranslations)
+      .where(
+        inArray(
+          recipeTranslations.recipeId,
+          rows.map((row) => row.id),
+        ),
+      );
+    return rows.map((row) =>
+      Object.assign(row, {
+        translations: new Map(
+          translations
+            .filter((translation) => translation.recipeId === row.id)
+            .map((translation) => [translation.locale, translation.source]),
+        ),
+      }),
+    );
+  }
 
   listRecommendations(): Promise<RecipeRow[]> {
     return this.db

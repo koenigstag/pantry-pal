@@ -62,6 +62,8 @@ export function parseCooklang(source: string): RecipeDocument {
     tags: metadataTags(raw['tags']),
     ingredients: recipe.ingredients.map((ingredient) => ({
       name: ingredient.name,
+      alias:
+        ingredient.alias !== null && ingredient.alias !== ingredient.name ? ingredient.alias : null,
       quantity: toQuantity(ingredient.quantity),
       note: ingredient.note,
       listed: ingredient_should_be_listed(ingredient),

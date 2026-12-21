@@ -13,6 +13,7 @@ import 'reflect-metadata';
 export * from './assistant.dto';
 export * from './auth.dto';
 export * from './category.dto';
+export * from './cooking.dto';
 export * from './decorators';
 export * from './default-location.dto';
 export * from './household.dto';

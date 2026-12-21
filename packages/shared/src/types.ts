@@ -1,5 +1,6 @@
 import type {
   ASSISTANT_ACTION,
+  CookSkipReason,
   HOUSEHOLD_ROLE,
   ImportSkipReason,
   ImportSource,
@@ -594,6 +595,8 @@ export interface AssistantNewListItem {
   unit: string;
   /** Where it goes once bought. */
   locationId: string;
+  /** What it is, when the caller knows (a recipe's missing ingredient). */
+  ingredientId?: string;
 }
 
 /** Exactly one of `itemId` and `newItem`. */
@@ -753,6 +756,14 @@ export interface Ingredient {
   category: string | null;
 }
 
+/** What `POST .../items/ingredients` did: items tagged with the ingredient their name says. */
+export interface ItemIngredientsResult {
+  /** Active food and drink items that took an ingredient. */
+  tagged: number;
+  /** Those still without one: their names matched nothing well enough. */
+  untagged: number;
+}
+
 /** An ingredient a search found. */
 export interface IngredientMatch extends Ingredient {
   /**
@@ -774,7 +785,14 @@ export interface RecipeQuantity {
 }
 
 export interface RecipeIngredient {
+  /** As the ingredient list shows it: `пшеничная мука`. */
   name: string;
+  /**
+   * How a step's sentence says it, where that differs from `name`: `муку` in
+   * "всыпьте муку" (Cooklang's `@пшеничная мука|муку{}`). `null` or absent:
+   * the name itself.
+   */
+  alias?: string | null;
   quantity: RecipeQuantity | null;
   /** What follows it in parentheses: `(softened)`. */
   note: string | null;
@@ -865,8 +883,9 @@ export interface RecipeSummary {
   ingredientCount: number;
   /**
    * How many of those the household has: an active item in stock tagged with
-   * the ingredient or with one under it in the taxonomy (cheddar for cheese).
-   * Ingredients the server could not match count as missing.
+   * the ingredient or with one under it in the taxonomy (cheddar for cheese),
+   * one it always has, or one more general (`Recipe.similar`). Ingredients the
+   * server could not match count as missing.
    */
   inStockCount: number;
   /** In the household's favourites: its own recipes always are, a recommendation once saved. */
@@ -878,6 +897,17 @@ export interface Recipe extends RecipeSummary {
   document: RecipeDocument;
   /** Whether the household has each of `document.ingredients`, by index, as `inStockCount` counts. */
   inStock: boolean[];
+  /**
+   * Whether each ingredient is one the household always has (`staples`), by
+   * index: at home whatever its items say.
+   */
+  staple: boolean[];
+  /**
+   * Whether each ingredient is at home only as something more general, by
+   * index: "flour" for the wheat flour the recipe asks for. Counted in
+   * `inStock` and `inStockCount`, since the household most likely has it.
+   */
+  similar: boolean[];
   /** The Cooklang text the document was parsed from, in `locale`. */
   source: string;
 }
@@ -894,6 +924,105 @@ export interface AdminRecipe {
   translations: Record<string, string>;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * One unit "Cooked" changed, before and after: what undoing it puts back, if
+ * the unit is still as "Cooked" left it.
+ */
+export interface RecipeCookChange {
+  itemId: string;
+  subItemId: string;
+  before: RecipeCookUnitState;
+  after: RecipeCookUnitState;
+}
+
+export interface RecipeCookUnitState {
+  status: ItemStatus;
+  fillPercent: number;
+  /** `YYYY-MM-DD`. */
+  openedAt: string | null;
+}
+
+/** One unit as the preview proposes to change it. `fillAfter` 0: used up. */
+export interface CookUnitChange {
+  subItemId: string;
+  fillBefore: number;
+  fillAfter: number;
+}
+
+/** One of a recipe's ingredients in the "Cooked" preview. */
+export interface CookPlanLine {
+  /** Into the served text's `document.ingredients`. */
+  index: number;
+  /** The ingredient's name in the served text. */
+  name: string;
+  /** The recipe's amount, scaled to the servings asked for. */
+  quantity: RecipeQuantity | null;
+  /** The item it comes from; `null` when nothing is taken. */
+  itemId: string | null;
+  itemName: string | null;
+  /** The units to change, those to go first first. Empty when nothing is taken. */
+  changes: CookUnitChange[];
+  /** Why nothing is taken, or why the proposal is only a guess (`no-size`). */
+  skip: CookSkipReason | null;
+  /** Ticked in the preview: changes worked out from the recipe's amount. A guess is not. */
+  selected: boolean;
+  /** The household has less than the recipe asks for: everything it has goes. */
+  short: boolean;
+}
+
+/** What "Cooked" would take off the shelves (`POST .../cook/preview`). Writes nothing. */
+export interface CookPreview {
+  recipeId: string;
+  /** The servings the recipe gives, parsed from `document.servings`; `null` if it gives none. */
+  servings: number | null;
+  /** The servings the lines are worked out for. */
+  forServings: number | null;
+  lines: CookPlanLine[];
+}
+
+/** What `POST .../cook` did. */
+export interface CookResult {
+  /** The cook's id, the client's key: what undo names. */
+  id: string;
+  /** Units changed. */
+  units: number;
+}
+
+/** What undoing a cook did: units put back, and units changed since, which stay. */
+export interface CookUndoResult {
+  restored: number;
+  skipped: number;
+}
+
+/** An item a household may mean by an ingredient a recipe lists as missing. */
+export interface IngredientItemSuggestion {
+  itemId: string;
+  name: string;
+  /**
+   * The ingredient to tag it with: the item's own, more precise one when its
+   * name says it is under the recipe's (gouda for cheese), else the recipe's.
+   */
+  ingredientId: string;
+}
+
+/** What `POST .../cooking/shopping` did. */
+export interface RecipeShoppingResult {
+  listId: string;
+  listName: string;
+  /** Things put on the list; those on it already are not counted. */
+  added: number;
+}
+
+/**
+ * What syncing the starter catalogue did (`POST /admin/recipes/catalogue`, and
+ * every boot): its recipes written as recommendations, by slug.
+ */
+export interface RecipeCatalogueSummary {
+  created: number;
+  updated: number;
+  unchanged: number;
 }
 
 /** What `POST /admin/recipes/relink` did: every recipe's ingredients matched again. */

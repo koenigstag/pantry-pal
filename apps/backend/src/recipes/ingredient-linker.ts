@@ -1,98 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { IngredientsRepository, type IngredientNameQuery } from '@pantry-pal/db';
-import { searchText, type RecipeDocument } from '@pantry-pal/shared';
+import { IngredientsRepository } from '@pantry-pal/db';
+import type { RecipeDocument } from '@pantry-pal/shared';
 
-/**
- * Endings Russian and Ukrainian nouns and adjectives take, longest first, so
- * that `сливочным маслом` and `сливочное масло` share the stems `сливочн` and
- * `масл`. Crude by design: the stems only narrow a search that a full name,
- * then trigram similarity, also run, and a stem is never shorter than three
- * letters.
- */
-const SLAVIC_ENDINGS = [
-  'ями',
-  'ами',
-  'ого',
-  'его',
-  'ому',
-  'ему',
-  'ыми',
-  'ими',
-  'ой',
-  'ей',
-  'ий',
-  'ый',
-  'ая',
-  'яя',
-  'ое',
-  'ее',
-  'ые',
-  'ие',
-  'ых',
-  'их',
-  'ым',
-  'им',
-  'ую',
-  'юю',
-  'ом',
-  'ем',
-  'ам',
-  'ям',
-  'ах',
-  'ях',
-  'ов',
-  'ев',
-  'а',
-  'я',
-  'о',
-  'е',
-  'ы',
-  'и',
-  'у',
-  'ю',
-  'ь',
-  'й',
-  'і',
-  'ї',
-  'є',
-];
-/** Plurals in the Latin-script languages: `eggs`, `tomatoes`, `oignons`. */
-const LATIN_ENDINGS = ['es', 's'];
-const MIN_STEM_LENGTH = 3;
-
-function stem(word: string, language: string): string {
-  const endings = language === 'ru' || language === 'uk' ? SLAVIC_ENDINGS : LATIN_ENDINGS;
-  for (const ending of endings) {
-    if (word.endsWith(ending) && word.length - ending.length >= MIN_STEM_LENGTH) {
-      return word.slice(0, -ending.length);
-    }
-  }
-  return word;
-}
-
-/**
- * A recipe's way of naming an ingredient, ready to resolve: folded as the
- * ingredient names are, without what describes an amount rather than a thing
- * (`3,2%`, `№1`), each word cut to its stem.
- */
-export function ingredientNameQuery(name: string, language: string): IngredientNameQuery {
-  return queryOfWords(nameWords(name), language);
-}
-
-function nameWords(name: string): string[] {
-  return searchText(name)
-    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
-    .split(/\s+/)
-    .filter((word) => word !== '' && !/\d/.test(word));
-}
-
-function queryOfWords(words: readonly string[], language: string): IngredientNameQuery {
-  const stems = words.map((word) => stem(word, language));
-  return {
-    folded: words.join(' '),
-    stems: stems.every((value) => value.length >= MIN_STEM_LENGTH) ? stems : [],
-  };
-}
+import { IngredientNameIndex } from '../ingredients/ingredient-name-index';
+import { nameWords, queryOfWords } from '../ingredients/ingredient-words';
 
 /**
  * Matches a recipe's ingredients to the ingredients table (`ingredientId`), so
@@ -101,7 +12,10 @@ function queryOfWords(words: readonly string[], language: string): IngredientNam
  */
 @Injectable()
 export class IngredientLinker {
-  constructor(private readonly ingredients: IngredientsRepository) {}
+  constructor(
+    private readonly ingredients: IngredientsRepository,
+    private readonly names: IngredientNameIndex,
+  ) {}
 
   /** The document with every ingredient's `ingredientId` set, matched in `locale`'s language. */
   async link(document: RecipeDocument, locale: string): Promise<RecipeDocument> {
@@ -130,11 +44,19 @@ export class IngredientLinker {
     for (let start = 0; start < words.length; start += 1) {
       const rest = words.slice(start);
       if (start > 0 && rest.length === 1 && (rest[0]?.length ?? 0) < 4) break;
-      // Each try only if the one before found nothing.
+      // Each try only if the one before found nothing: whole or by stems from the
+      // names held in memory, then the database, which also finds names alike.
       // oxlint-disable-next-line no-await-in-loop
-      const id = await this.ingredients.resolveName(queryOfWords(rest, language), language);
+      const id = await this.resolveWords(rest, language);
       if (id !== null) return id;
     }
     return null;
+  }
+
+  private async resolveWords(words: readonly string[], language: string): Promise<string | null> {
+    return (
+      (await this.names.matchRecipeWords(words, language)) ??
+      this.ingredients.resolveName(queryOfWords(words, language), language)
+    );
   }
 }

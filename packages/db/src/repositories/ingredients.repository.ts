@@ -1,5 +1,5 @@
 import { searchText } from '@pantry-pal/shared';
-import { count, eq, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, sql } from 'drizzle-orm';
 
 import type { Database } from '../client';
 import { ingredientNames, ingredientParents, ingredients } from '../schema';
@@ -20,6 +20,14 @@ export interface IngredientMatch extends IngredientView {
    * why "green onion" came up.
    */
   readonly matchedName: string | null;
+}
+
+/** One stored name of an ingredient, folded as search reads it. */
+export interface IngredientNameEntry {
+  readonly ingredientId: string;
+  readonly locale: string;
+  readonly isPrimary: boolean;
+  readonly searchName: string;
 }
 
 /**
@@ -54,6 +62,103 @@ export class IngredientsRepository {
   async count(): Promise<number> {
     const [row] = await this.db.select({ total: count() }).from(ingredients);
     return row?.total ?? 0;
+  }
+
+  /**
+   * Every stored name, folded, for matching many names in memory: about 25,000
+   * rows, which the backend's `IngredientNameIndex` holds and reloads now and then.
+   */
+  listNames(): Promise<IngredientNameEntry[]> {
+    return this.db
+      .select({
+        ingredientId: ingredientNames.ingredientId,
+        locale: ingredientNames.locale,
+        isPrimary: ingredientNames.isPrimary,
+        searchName: ingredientNames.searchName,
+      })
+      .from(ingredientNames);
+  }
+
+  /**
+   * How many entries sit directly under each ingredient that has any: the
+   * more, the more general it is, which breaks ties between equal names.
+   */
+  async childCounts(): Promise<Map<string, number>> {
+    const rows = await this.db
+      .select({ id: ingredientParents.parentId, children: count() })
+      .from(ingredientParents)
+      .groupBy(ingredientParents.parentId);
+    return new Map(rows.map((row) => [row.id, row.children]));
+  }
+
+  /**
+   * Each of `ids` with itself and every ingredient under it in the taxonomy,
+   * however deep: what an item may be tagged with to count as it (cheddar for
+   * cheese). An id that names no ingredient is left out.
+   */
+  async descendantsOf(ids: readonly string[]): Promise<Map<string, Set<string>>> {
+    const out = new Map<string, Set<string>>();
+    if (ids.length === 0) return out;
+    const result = await this.db.execute<{ root: string; id: string }>(sql`
+      with recursive under(root, id) as (
+        select i.id, i.id from ${ingredients} i where i.id in (${sql.join(
+          ids.map((id) => sql`${id}`),
+          sql`, `,
+        )})
+        union
+        select under.root, p.ingredient_id
+        from ${ingredientParents} p join under on p.parent_id = under.id
+      )
+      select root, id from under`);
+    for (const { root, id } of result.rows) {
+      const set = out.get(root) ?? new Set<string>();
+      set.add(id);
+      out.set(root, set);
+    }
+    return out;
+  }
+
+  /**
+   * Each of `ids` with every ingredient above it in the taxonomy, however far:
+   * the more general kinds an item may be tagged with and still stand for it,
+   * loosely ("flour" for wheat flour). An id that names no ingredient is left out.
+   */
+  async ancestorsOf(ids: readonly string[]): Promise<Map<string, Set<string>>> {
+    const out = new Map<string, Set<string>>();
+    if (ids.length === 0) return out;
+    const result = await this.db.execute<{ root: string; id: string }>(sql`
+      with recursive above(root, id) as (
+        select i.id, i.id from ${ingredients} i where i.id in (${sql.join(
+          ids.map((id) => sql`${id}`),
+          sql`, `,
+        )})
+        union
+        select above.root, p.parent_id
+        from ${ingredientParents} p join above on p.ingredient_id = above.id
+      )
+      select root, id from above where id <> root`);
+    for (const { root, id } of result.rows) {
+      const set = out.get(root) ?? new Set<string>();
+      set.add(id);
+      out.set(root, set);
+    }
+    return out;
+  }
+
+  /** The primary names `ids` have in `language` itself, without falling back to English. */
+  async primaryNames(ids: readonly string[], language: string): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select({ id: ingredientNames.ingredientId, name: ingredientNames.name })
+      .from(ingredientNames)
+      .where(
+        and(
+          inArray(ingredientNames.ingredientId, [...ids]),
+          eq(ingredientNames.locale, language),
+          eq(ingredientNames.isPrimary, true),
+        ),
+      );
+    return new Map(rows.map((row) => [row.id, row.name]));
   }
 
   /**

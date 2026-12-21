@@ -19,10 +19,12 @@ import {
   localeLookupOrder,
   MAX_RECIPE_TITLE_LENGTH,
   MAX_RECIPES_PER_HOUSEHOLD,
+  RECIPE_DOCUMENT_VERSION,
   RECIPE_IMPORT_ERROR,
   type AdminRecipe,
   type Recipe,
   type RecipeDocument,
+  type RecipeCatalogueSummary,
   type RecipeIngredient,
   type RecipeRelinkSummary,
   type RecipeSummary,
@@ -72,7 +74,7 @@ export class RecipesService {
   async list(membership: Membership, locale: string): Promise<RecipeSummary[]> {
     const [rows, stock] = await Promise.all([
       this.recipes.listForHousehold(membership.householdId),
-      this.recipes.stockedIngredientIds(membership.householdId),
+      this.recipes.availability(membership.householdId),
     ]);
     const texts = await this.translatedTexts(
       rows.map((row) => row.id),
@@ -88,7 +90,7 @@ export class RecipesService {
     const order = localeLookupOrder(locale);
     const [translations, stock] = await Promise.all([
       this.recipes.findTranslations(id, order),
-      this.recipes.stockedIngredientIds(membership.householdId),
+      this.recipes.availability(membership.householdId),
     ]);
     const translation = order
       .map((tag) => translations.find((entry) => entry.locale === tag))
@@ -245,6 +247,76 @@ export class RecipesService {
     return this.getRecommendation(id);
   }
 
+  /**
+   * Writes the starter catalogue's recipes as recommendations, by slug: new
+   * ones created, those whose texts changed — or were parsed by an older
+   * document version — written anew, the rest left alone.
+   */
+  async syncCatalogue(
+    entries: ReadonlyArray<{ slug: string; source: string; translations: Record<string, string> }>,
+  ): Promise<RecipeCatalogueSummary> {
+    const stored = new Map(
+      (await this.recipes.listCatalogue()).map((row) => [row.slug ?? '', row]),
+    );
+    const summary: RecipeCatalogueSummary = { created: 0, updated: 0, unchanged: 0 };
+
+    for (const entry of entries) {
+      const dto: AdminRecipeDto = {
+        locale: CATALOGUE_LOCALE,
+        source: entry.source,
+        translations: entry.translations,
+      };
+      const row = stored.get(entry.slug);
+      if (row === undefined) {
+        // One recipe at a time: each is its own transaction, and links in parallel inside.
+        // oxlint-disable-next-line no-await-in-loop
+        await this.writeCatalogueRecipe(null, entry.slug, dto);
+        summary.created += 1;
+      } else if (
+        row.version !== RECIPE_DOCUMENT_VERSION ||
+        row.source !== entry.source ||
+        !sameTexts(row.translations, entry.translations)
+      ) {
+        // oxlint-disable-next-line no-await-in-loop
+        await this.writeCatalogueRecipe(row.id, entry.slug, dto);
+        summary.updated += 1;
+      } else {
+        summary.unchanged += 1;
+      }
+    }
+    return summary;
+  }
+
+  @Transactional()
+  private async writeCatalogueRecipe(
+    id: string | null,
+    slug: string,
+    dto: AdminRecipeDto,
+  ): Promise<void> {
+    const { original, translations } = await this.linkTexts(dto.locale, parseAdminRecipe(dto));
+    const fields = {
+      locale: dto.locale,
+      title: original.title.slice(0, MAX_RECIPE_TITLE_LENGTH),
+      source: dto.source,
+      document: original,
+      slug,
+    };
+    const recipeId =
+      id === null
+        ? (
+            await this.recipes.create({
+              ...fields,
+              householdId: null,
+              sourceUrl: null,
+              imageUrl: null,
+              createdBy: null,
+            })
+          ).id
+        : id;
+    if (id !== null) await this.recipes.updateRecommendation(id, fields);
+    await this.recipes.replaceTranslations(recipeId, translations);
+  }
+
   async deleteRecommendation(id: string): Promise<void> {
     if (!(await this.recipes.deleteRecommendation(id))) {
       throw new NotFoundException('Recommendation not found');
@@ -374,24 +446,52 @@ function parseAdminText(locale: string, source: string): RecipeDocument {
   }
 }
 
+/** The language the starter catalogue's recipes are written in first. */
+const CATALOGUE_LOCALE = 'en';
+
+function sameTexts(stored: ReadonlyMap<string, string>, files: Record<string, string>): boolean {
+  const entries = Object.entries(files);
+  return (
+    entries.length === stored.size &&
+    entries.every(([locale, source]) => stored.get(locale) === source)
+  );
+}
+
 function titleOf(document: RecipeDocument): string {
   return document.title.slice(0, MAX_RECIPE_TITLE_LENGTH);
 }
 
-/** Whether the household has an ingredient: matched, and among what it stocks or above it. */
-function isInStock(ingredient: RecipeIngredient, stock: ReadonlySet<string>): boolean {
-  return ingredient.ingredientId != null && stock.has(ingredient.ingredientId);
+/** What a household has, as a recipe asks for it: on its shelves, always, and in a more general kind. */
+interface Availability {
+  stocked: ReadonlySet<string>;
+  staples: ReadonlySet<string>;
+  general: ReadonlySet<string>;
+}
+
+/**
+ * Whether the household has an ingredient: matched, and among what it stocks
+ * or always has, or above one of those in the taxonomy.
+ */
+function isInStock(ingredient: RecipeIngredient, stock: Availability): boolean {
+  const id = ingredient.ingredientId;
+  return id != null && (stock.stocked.has(id) || stock.staples.has(id) || stock.general.has(id));
+}
+
+/** At home only as something more general: "flour" for the wheat flour asked for. */
+function isSimilar(ingredient: RecipeIngredient, stock: Availability): boolean {
+  const id = ingredient.ingredientId;
+  return id != null && stock.general.has(id) && !stock.stocked.has(id) && !stock.staples.has(id);
+}
+
+function isStaple(ingredient: RecipeIngredient, stock: Availability): boolean {
+  return ingredient.ingredientId != null && stock.staples.has(ingredient.ingredientId);
 }
 
 function originalText(row: HouseholdRecipeSummaryRow): Text {
   return { locale: row.locale, title: row.title, document: row.document };
 }
 
-function toSummary(
-  row: HouseholdRecipeSummaryRow,
-  text: Text,
-  stock: ReadonlySet<string>,
-): RecipeSummary {
+function toSummary(row: HouseholdRecipeSummaryRow, text: Text, stock: Availability): RecipeSummary {
   const listed = text.document.ingredients.filter((ingredient) => ingredient.listed);
   return {
     id: row.id,
@@ -414,12 +514,14 @@ function toRecipe(
   row: HouseholdRecipeRow,
   text: Text,
   source: string,
-  stock: ReadonlySet<string>,
+  stock: Availability,
 ): Recipe {
   return {
     ...toSummary(row, text, stock),
     document: text.document,
     inStock: text.document.ingredients.map((ingredient) => isInStock(ingredient, stock)),
+    staple: text.document.ingredients.map((ingredient) => isStaple(ingredient, stock)),
+    similar: text.document.ingredients.map((ingredient) => isSimilar(ingredient, stock)),
     source,
   };
 }

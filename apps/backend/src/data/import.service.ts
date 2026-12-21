@@ -32,6 +32,7 @@ import {
 } from '@pantry-pal/shared';
 
 import type { Membership } from '../common/request-context';
+import { IngredientNameIndex } from '../ingredients/ingredient-name-index';
 import { toPantryItem } from '../items/item.mapper';
 import { toPantryLocation } from '../locations/location.mapper';
 import { ChangeFeed } from '../realtime/change-feed';
@@ -80,6 +81,8 @@ interface ImportContext {
   unitKinds: ReadonlyMap<string, UnitKind>;
   /** The ingredients the file names that the server has. */
   ingredients: ReadonlySet<string>;
+  /** For items the file names no ingredient for, the one each one's name says it is. */
+  matched: ReadonlyMap<PlannedItem, string>;
   /** The day of the import, which a unit that is partly used but has no opened date takes. */
   today: string;
 }
@@ -121,6 +124,7 @@ export class ImportService {
     private readonly categories: CategoriesRepository,
     private readonly units: UnitsRepository,
     private readonly ingredients: IngredientsRepository,
+    private readonly ingredientNames: IngredientNameIndex,
     private readonly changes: ChangeFeed,
   ) {}
 
@@ -185,6 +189,7 @@ export class ImportService {
       categories: await this.lockCategories(plan.items),
       unitKinds: new Map((await this.units.list()).map((unit) => [unit.code, unit.kind])),
       ingredients: await this.knownIngredients(plan.items),
+      matched: await this.matchIngredients(plan.items),
       today: new Date().toISOString().slice(0, 10),
     };
 
@@ -232,6 +237,24 @@ export class ImportService {
     const named = [...new Set(items.flatMap((item) => item.ingredientId ?? []))];
     const found = await this.ingredients.findByIds(named, 'en');
     return new Set(found.map((row) => row.id));
+  }
+
+  /**
+   * What each item without an ingredient is, by its name (`IngredientNameIndex`):
+   * a KitchenPal file names none, and nor does the assistant. Whether an item is
+   * food decides later whether it takes the match.
+   */
+  private async matchIngredients(items: readonly PlannedItem[]): Promise<Map<PlannedItem, string>> {
+    const untagged = items.filter((item) => item.ingredientId === null);
+    const ids = await Promise.all(
+      untagged.map((item) => this.ingredientNames.matchItemName(item.name)),
+    );
+    return new Map(
+      untagged.flatMap((item, index) => {
+        const id = ids[index];
+        return id == null ? [] : [[item, id] as const];
+      }),
+    );
   }
 
   /** The household's location for each of the file's storage spaces, by the plan's key. */
@@ -538,18 +561,19 @@ export class ImportService {
 
     const sized =
       item.sizeValue !== null && item.sizeUnit !== null && context.unitKinds.has(item.sizeUnit);
+    const isEdible =
+      category.code === DEFAULT_CATEGORY ? (item.isEdible ?? category.isEdible) : category.isEdible;
     return {
       name: item.name,
       locationId,
       category: category.code,
-      isEdible:
-        category.code === DEFAULT_CATEGORY
-          ? (item.isEdible ?? category.isEdible)
-          : category.isEdible,
+      isEdible,
       ingredientId:
         item.ingredientId !== null && context.ingredients.has(item.ingredientId)
           ? item.ingredientId
-          : null,
+          : isEdible
+            ? (context.matched.get(item) ?? null)
+            : null,
       unit: context.unitKinds.get(item.unit) === QUANTITY_UNIT_KIND ? item.unit : COUNT_UNIT,
       sizeValue: sized ? item.sizeValue : null,
       sizeUnit: sized ? item.sizeUnit : null,

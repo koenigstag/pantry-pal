@@ -15,8 +15,14 @@ import {
   type HttpException,
 } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import { RECIPE_IMPORT_ERROR, type Recipe, type RecipeSummary } from '@pantry-pal/shared';
-import { ImportRecipeDto } from '@pantry-pal/shared/dto';
+import {
+  RECIPE_IMPORT_ERROR,
+  type CookPreview,
+  type CookResult,
+  type Recipe,
+  type RecipeSummary,
+} from '@pantry-pal/shared';
+import { CookPreviewDto, CookRecipeDto, ImportRecipeDto } from '@pantry-pal/shared/dto';
 
 import { RECIPE_IMPORTS } from '../auth/rate-limits';
 import {
@@ -26,6 +32,7 @@ import {
   type Membership,
 } from '../common/request-context';
 import { HouseholdAccessGuard } from '../households/household-access.guard';
+import { CookingService } from './cooking.service';
 import { RecipeImportError } from './page-fetcher';
 import { RecipesService } from './recipes.service';
 
@@ -37,7 +44,10 @@ import { RecipesService } from './recipes.service';
 @UseGuards(HouseholdAccessGuard)
 @Controller('households/:householdId/recipes')
 export class RecipesController {
-  constructor(private readonly recipes: RecipesService) {}
+  constructor(
+    private readonly recipes: RecipesService,
+    private readonly cooking: CookingService,
+  ) {}
 
   /** The household's own and every recommendation, newest first; `favourite` tells them apart for the page. */
   @Get()
@@ -88,6 +98,33 @@ export class RecipesController {
     @Param('recipeId', ParseUUIDPipe) id: string,
   ): Promise<void> {
     return this.recipes.remove(membership, id);
+  }
+
+  /** What "Cooked" would take off the shelves, for `servings`. Writes nothing. */
+  @Post(':recipeId/cook/preview')
+  @HttpCode(HttpStatus.OK)
+  previewCook(
+    @CurrentMembership() membership: Membership,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('recipeId', ParseUUIDPipe) id: string,
+    @Body() dto: CookPreviewDto,
+  ): Promise<CookPreview> {
+    return this.cooking.preview(membership, id, user.locale, dto.servings);
+  }
+
+  /**
+   * Takes what the user kept from the preview off the shelves, once per `key`:
+   * 409 `already-applied` for a repeat, 409 `stale` when the shelves changed.
+   */
+  @Post(':recipeId/cook')
+  @HttpCode(HttpStatus.OK)
+  cook(
+    @CurrentMembership() membership: Membership,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('recipeId', ParseUUIDPipe) id: string,
+    @Body() dto: CookRecipeDto,
+  ): Promise<CookResult> {
+    return this.cooking.cook(membership, user, id, dto);
   }
 
   /** Saves a recommendation to the household's favourites. Saving it twice changes nothing. */

@@ -346,6 +346,7 @@ function plannedItem(
     unit: string;
     sizeValue: number | null;
     sizeUnit: string | null;
+    ingredientId?: string | undefined;
   },
   units: PlannedUnit[],
 ): PlannedItem {
@@ -357,7 +358,7 @@ function plannedItem(
     name: fields.name,
     category: fields.category,
     isEdible: null,
-    ingredientId: null,
+    ingredientId: fields.ingredientId ?? null,
     unit: fields.unit,
     sizeValue: fields.sizeValue,
     sizeUnit: fields.sizeUnit,

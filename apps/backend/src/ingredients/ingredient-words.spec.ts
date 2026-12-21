@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ingredientNameQuery } from './ingredient-linker';
+import { ingredientNameQuery } from './ingredient-words';
 
 /**
  * The stems narrow the database's search to names whose words start with them,

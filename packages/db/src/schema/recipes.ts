@@ -1,4 +1,8 @@
-import { MAX_RECIPE_TITLE_LENGTH, type RecipeDocument } from '@pantry-pal/shared';
+import {
+  MAX_RECIPE_TITLE_LENGTH,
+  type RecipeCookChange,
+  type RecipeDocument,
+} from '@pantry-pal/shared';
 import { sql } from 'drizzle-orm';
 import {
   check,
@@ -14,6 +18,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { households } from './households';
+import { ingredients } from './ingredients';
 import { users } from './users';
 
 /**
@@ -44,6 +49,11 @@ export const recipes = pgTable(
     document: jsonb('document').$type<RecipeDocument>().notNull(),
     /** The page it was imported from, or credited to. */
     sourceUrl: text('source_url'),
+    /**
+     * A recommendation from the catalogue the backend ships (`src/recipes/catalogue/<slug>/`),
+     * by its directory: how a deploy finds the row to update. `null` for anything else.
+     */
+    slug: text('slug'),
     imageUrl: text('image_url'),
     /** The member who imported it; null for recommendations, and once they leave no trace. */
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
@@ -60,6 +70,10 @@ export const recipes = pgTable(
     uniqueIndex('recipes_household_source_url_idx')
       .on(t.householdId, t.sourceUrl)
       .where(sql`household_id is not null and source_url is not null`),
+    /** One row per catalogue recipe. Partial: a household's own recipes have none. */
+    uniqueIndex('recipes_slug_idx')
+      .on(t.slug)
+      .where(sql`household_id is null and slug is not null`),
   ],
 );
 
@@ -106,7 +120,54 @@ export const recipeFavourites = pgTable(
   (t) => [primaryKey({ columns: [t.householdId, t.recipeId] })],
 );
 
+/**
+ * Ingredients a household always counts as at home — salt, pepper, oil — so
+ * recipes never list them as missing, though no item stands for them. A recipe
+ * asking for the ingredient, or for one above it in the taxonomy, takes it.
+ */
+export const householdStaples = pgTable(
+  'household_staples',
+  {
+    householdId: uuid('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    /** RESTRICT, as for items: ingredients are never deleted. */
+    ingredientId: text('ingredient_id')
+      .notNull()
+      .references(() => ingredients.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.ingredientId] })],
+);
+
+/**
+ * A recipe cooked: what "Cooked" took off the shelves, unit by unit, under the
+ * key the client chose for it. The key makes a repeated confirmation — a double
+ * tap, a retry after a lost answer — apply once; the units' states before make
+ * it undoable.
+ */
+export const recipeCooks = pgTable(
+  'recipe_cooks',
+  {
+    /** The client's key for this confirmation, not the database's. */
+    id: uuid('id').primaryKey(),
+    householdId: uuid('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    /** SET NULL: a recipe deleted later leaves what was cooked as it was. */
+    recipeId: uuid('recipe_id').references(() => recipes.id, { onDelete: 'set null' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Each unit changed, before and after (`RecipeCookChange` in shared). */
+    changes: jsonb('changes').$type<RecipeCookChange[]>().notNull(),
+    undoneAt: timestamp('undone_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('recipe_cooks_household_created_idx').on(t.householdId, t.createdAt)],
+);
+
 export type RecipeRow = typeof recipes.$inferSelect;
 export type NewRecipeRow = typeof recipes.$inferInsert;
 export type RecipeTranslationRow = typeof recipeTranslations.$inferSelect;
 export type NewRecipeTranslationRow = typeof recipeTranslations.$inferInsert;
+export type HouseholdStapleRow = typeof householdStaples.$inferSelect;
+export type RecipeCookRow = typeof recipeCooks.$inferSelect;

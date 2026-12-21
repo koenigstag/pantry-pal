@@ -7,9 +7,9 @@ workspace-wide guidance.
 
 ## Status: implemented
 
-Twenty-six tables, the transaction layer, seed data, and repositories for users,
+Twenty-eight tables, the transaction layer, seed data, and repositories for users,
 refresh tokens, households, members, locations, items (with their units), item events, units,
-categories, ingredients, recipes, the default storage spaces, shopping lists and their entries,
+categories, ingredients, recipes (with staples and cooks), the default storage spaces, shopping lists and their entries,
 the OAuth authorization server behind the backend's MCP endpoint, and push
 notifications' devices and outbox.
 
@@ -156,9 +156,10 @@ These are deliberate. Changing any of them affects the whole workspace.
     (ODbL too; see `data/README.md`). The taxonomy's primary name wins, and a
     translation then only adds synonyms, except for the few names
     `data/ingredient-overrides.<language>.json` puts first ("гречка", not the
-    taxonomy's "ядрица"). Russian has one for every
-    ingredient: about 950 from the taxonomy, 3,260 machine translated and
-    reviewed. Names in Russian and Ukrainian are tidied on import: stress marks
+    taxonomy's "ядрица"). Russian and Ukrainian have one for every
+    ingredient: for Russian about 950 from the taxonomy and the rest machine
+    translated and reviewed; for Ukrainian about 620 from the taxonomy and 3,800
+    translated on 2026-12-21 (`data/README.md`). Names in Russian and Ukrainian are tidied on import: stress marks
     and Latin lookalike letters inside Cyrillic words go, and a common noun loses
     its capital (`cли́вочное ма́сло` → `сливочное масло`).
   - **Not every entry is an ingredient**: list numbering (`en:no1`), colour words
@@ -168,8 +169,8 @@ These are deliberate. Changing any of them affects the whole workspace.
     whole name, its start, a later word's start, anywhere, then only alike; within
     each, the reader's language, then English. Near twins the reader's language
     names alike (whiskey and whisky) appear once, the better ranked. The
-    taxonomy's own translations are uneven: Ukrainian has about 600 names,
-    German 2,500.
+    taxonomy's own translations are uneven: German has about 2,700 primary
+    names, French 3,100, Spanish 2,000; English, Russian and Ukrainian all.
   - **A re-import never deletes an ingredient**, since items may name any
     (`items_ingredient_id_ingredients_id_fk`, `RESTRICT`). Names and parents are
     replaced whole, so one the taxonomy dropped keeps its English `name` for
@@ -483,6 +484,13 @@ the seed. A recipe is Cooklang text plus the `jsonb` document the backend parses
 from it; `household_id` NULL marks a recommendation, as for `products`.
 `recipes_household_source_url_idx` (partial) keeps one copy of a page per
 household. That a favourite names a recommendation is the backend's to keep.
+
+`0013_cooking` adds `household_staples` (what a household always has: its
+household and an ingredient, `RESTRICT` like items'), `recipe_cooks` (a "Cooked"
+under the client's key, with each unit's state before and after, for undo) and
+`recipes.slug` with a partial unique index over recommendations, by which the
+backend's starter catalogue finds its rows. Exactly as drizzle-kit generated it;
+applied on PostgreSQL 16 over a database at `0012` holding recipes.
 
 ## Resolved: categories are a table
 

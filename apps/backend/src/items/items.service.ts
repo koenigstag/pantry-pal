@@ -32,6 +32,7 @@ import {
   MAX_ITEM_QUANTITY,
   QUANTITY_UNIT_KIND,
   type ItemEventType,
+  type ItemIngredientsResult,
   type PantryItem,
 } from '@pantry-pal/shared';
 import {
@@ -44,6 +45,7 @@ import {
 } from '@pantry-pal/shared/dto';
 
 import type { Membership } from '../common/request-context';
+import { IngredientNameIndex } from '../ingredients/ingredient-name-index';
 import { PushActivity } from '../push/push-activity';
 import { ChangeFeed } from '../realtime/change-feed';
 import { toShoppingListEntry } from '../shopping-lists/shopping-list.mapper';
@@ -116,6 +118,7 @@ export class ItemsService {
     private readonly shoppingEntries: ShoppingListEntriesRepository,
     private readonly changes: ChangeFeed,
     private readonly push: PushActivity,
+    private readonly ingredientNames: IngredientNameIndex,
   ) {}
 
   /** Active items unless `status` says otherwise; most urgent first. */
@@ -146,13 +149,16 @@ export class ItemsService {
     const sizeValue = dto.sizeValue ?? null;
     const sizeUnit = dto.sizeUnit ?? null;
     const defaultShoppingListId = dto.defaultShoppingListId ?? null;
-    const ingredientId = dto.ingredientId ?? null;
 
     if (dto.subItems !== undefined) assertUnitsOnCreate(dto, dto.subItems);
     assertSizePair(sizeValue, sizeUnit);
     await this.assertUnits(dto.unit, sizeUnit);
     const isEdible = await this.resolveEdible(dto.category, dto.isEdible);
-    if (ingredientId !== null) await this.assertIngredient(ingredientId);
+    // Food and drink the client named no ingredient for take the one their name
+    // says they are, so recipes can count them; anything else stays untagged.
+    const ingredientId =
+      dto.ingredientId ?? (isEdible ? await this.ingredientNames.matchItemName(dto.name) : null);
+    if (dto.ingredientId != null) await this.assertIngredient(dto.ingredientId);
     await this.lockLocation(householdId, dto.locationId);
     if (defaultShoppingListId !== null) {
       await this.lockShoppingList(householdId, defaultShoppingListId);
@@ -194,6 +200,31 @@ export class ItemsService {
     const item = toPantryItem(row);
     this.changes.publish({ type: 'item.created', item });
     return item;
+  }
+
+  /**
+   * Tags every active food or drink item that names no ingredient with the one
+   * its name says it is (`IngredientNameIndex`): a patch each, so history and
+   * broadcasts hold as for any edit. Items nothing matches stay as they are.
+   */
+  @Transactional()
+  async tagIngredients(membership: Membership): Promise<ItemIngredientsResult> {
+    const rows = await this.items.list(membership.householdId, { status: ITEM_STATUS.Active });
+    const untagged = rows.filter((row) => row.isEdible && row.ingredientId === null);
+    const matches = await Promise.all(
+      untagged.map((row) => this.ingredientNames.matchItemName(row.name)),
+    );
+
+    let tagged = 0;
+    for (const [index, row] of untagged.entries()) {
+      const ingredientId = matches[index];
+      if (ingredientId == null) continue;
+      // One item at a time, each under its own lock, as a patch would be.
+      // oxlint-disable-next-line no-await-in-loop
+      await this.update(membership, row.id, { ingredientId });
+      tagged += 1;
+    }
+    return { tagged, untagged: untagged.length - tagged };
   }
 
   /**

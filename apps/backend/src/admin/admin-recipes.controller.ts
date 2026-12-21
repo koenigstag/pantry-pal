@@ -10,10 +10,11 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import type { AdminRecipe, RecipeRelinkSummary } from '@pantry-pal/shared';
+import type { AdminRecipe, RecipeCatalogueSummary, RecipeRelinkSummary } from '@pantry-pal/shared';
 import { AdminRecipeDto } from '@pantry-pal/shared/dto';
 
 import { AdminOnly } from '../auth/access.decorators';
+import { RecipeCatalogue } from '../recipes/recipe-catalogue';
 import { RecipesService } from '../recipes/recipes.service';
 
 /**
@@ -24,12 +25,26 @@ import { RecipesService } from '../recipes/recipes.service';
 @AdminOnly()
 @Controller('admin/recipes')
 export class AdminRecipesController {
-  constructor(private readonly recipes: RecipesService) {}
+  constructor(
+    private readonly recipes: RecipesService,
+    private readonly catalogue: RecipeCatalogue,
+  ) {}
 
   /** Newest first, each with every translation. */
   @Get()
   list(): Promise<AdminRecipe[]> {
     return this.recipes.listRecommendations();
+  }
+
+  /**
+   * Writes the starter catalogue the backend ships (`src/recipes/catalogue/`)
+   * as recommendations, as every boot does once the ingredients are imported:
+   * new recipes added, changed ones written anew. Declared before `:recipeId`.
+   */
+  @Post('catalogue')
+  @HttpCode(HttpStatus.OK)
+  syncCatalogue(): Promise<RecipeCatalogueSummary> {
+    return this.catalogue.sync();
   }
 
   /**
