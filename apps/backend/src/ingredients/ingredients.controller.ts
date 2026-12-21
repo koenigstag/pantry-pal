@@ -2,6 +2,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 import type { Ingredient, IngredientMatch } from '@pantry-pal/shared';
 import { IngredientsQueryDto } from '@pantry-pal/shared/dto';
 
+import { CurrentUser, type AuthenticatedUser } from '../common/request-context';
 import { IngredientsService } from './ingredients.service';
 
 /**
@@ -15,7 +16,10 @@ export class IngredientsController {
   constructor(private readonly ingredients: IngredientsService) {}
 
   @Get()
-  query(@Query() query: IngredientsQueryDto): Promise<IngredientMatch[] | Ingredient[]> {
-    return this.ingredients.query(query);
+  query(
+    @Query() query: IngredientsQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<IngredientMatch[] | Ingredient[]> {
+    return this.ingredients.query(query, user.id);
   }
 }

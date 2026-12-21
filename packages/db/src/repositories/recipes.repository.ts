@@ -317,24 +317,43 @@ export class RecipesRepository {
     await this.db.update(recipeCooks).set({ undoneAt: new Date() }).where(eq(recipeCooks.id, id));
   }
 
-  /** Every recipe's original text, for relinking: household recipes and recommendations alike. */
-  listAllSources(): Promise<Array<Pick<RecipeRow, 'id' | 'locale' | 'source'>>> {
+  /**
+   * Every recipe's original text, for relinking: household recipes and
+   * recommendations alike, or only `householdId`'s own when it is given.
+   */
+  listAllSources(
+    householdId?: string,
+  ): Promise<Array<Pick<RecipeRow, 'id' | 'householdId' | 'locale' | 'source'>>> {
     return this.db
-      .select({ id: recipes.id, locale: recipes.locale, source: recipes.source })
+      .select({
+        id: recipes.id,
+        householdId: recipes.householdId,
+        locale: recipes.locale,
+        source: recipes.source,
+      })
       .from(recipes)
+      .where(householdId === undefined ? undefined : eq(recipes.householdId, householdId))
       .orderBy(asc(recipes.id));
   }
 
-  listAllTranslationSources(): Promise<
-    Array<Pick<RecipeTranslationRow, 'recipeId' | 'locale' | 'source'>>
+  /** Every translation's text, with its recipe's household, as `listAllSources` selects them. */
+  listAllTranslationSources(householdId?: string): Promise<
+    Array<
+      Pick<RecipeTranslationRow, 'recipeId' | 'locale' | 'source'> & {
+        householdId: string | null;
+      }
+    >
   > {
     return this.db
       .select({
         recipeId: recipeTranslations.recipeId,
+        householdId: recipes.householdId,
         locale: recipeTranslations.locale,
         source: recipeTranslations.source,
       })
       .from(recipeTranslations)
+      .innerJoin(recipes, eq(recipes.id, recipeTranslations.recipeId))
+      .where(householdId === undefined ? undefined : eq(recipes.householdId, householdId))
       .orderBy(asc(recipeTranslations.recipeId), asc(recipeTranslations.locale));
   }
 

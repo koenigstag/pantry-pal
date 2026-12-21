@@ -141,7 +141,11 @@ export class RecipesService {
     const recipeLocale = found.language ?? languageTag(locale.split('-')[0] ?? locale) ?? 'en';
     const recipe = { ...found, title: found.title.slice(0, MAX_RECIPE_TITLE_LENGTH) };
     const source = pageRecipeToCooklang(recipe, url, recipeLocale);
-    const document = await this.linker.link(parseCooklang(source), recipeLocale);
+    const document = await this.linker.link(
+      parseCooklang(source),
+      recipeLocale,
+      membership.householdId,
+    );
 
     let created: RecipeRow;
     try {
@@ -329,18 +333,24 @@ export class RecipesService {
    * text at a time, so a large catalogue does not hold the pool; texts that no
    * longer parse are left as they are. `updated_at` is not moved: nothing a
    * person wrote changed.
+   *
+   * With `householdId`, only that household's own recipes: after it added an
+   * ingredient of its own, which they may name. Announced as `recipes.changed`
+   * then, since the household's counts may have moved.
    */
-  async relinkAll(): Promise<RecipeRelinkSummary> {
-    const [originals, translations] = await Promise.all([
-      this.recipes.listAllSources(),
-      this.recipes.listAllTranslationSources(),
-    ]);
+  async relinkAll(householdId?: string): Promise<RecipeRelinkSummary> {
+    const originals = await this.recipes.listAllSources(householdId);
+    const translations = await this.recipes.listAllTranslationSources(householdId);
     const summary: RecipeRelinkSummary = { texts: 0, ingredients: 0, linked: 0 };
 
-    const relink = async (locale: string, source: string): Promise<RecipeDocument | null> => {
+    const relink = async (
+      locale: string,
+      source: string,
+      owner: string | null,
+    ): Promise<RecipeDocument | null> => {
       let document: RecipeDocument;
       try {
-        document = await this.linker.link(parseCooklang(source), locale);
+        document = await this.linker.link(parseCooklang(source), locale, owner);
       } catch (error) {
         if (error instanceof CooklangTitleMissingError) return null;
         throw error;
@@ -355,13 +365,13 @@ export class RecipesService {
     for (const row of originals) {
       // One text at a time, by design: see above.
       // oxlint-disable-next-line no-await-in-loop
-      const document = await relink(row.locale, row.source);
+      const document = await relink(row.locale, row.source, row.householdId);
       // oxlint-disable-next-line no-await-in-loop
       if (document !== null) await this.recipes.setDocument(row.id, titleOf(document), document);
     }
     for (const row of translations) {
       // oxlint-disable-next-line no-await-in-loop
-      const document = await relink(row.locale, row.source);
+      const document = await relink(row.locale, row.source, row.householdId);
       if (document !== null) {
         // oxlint-disable-next-line no-await-in-loop
         await this.recipes.setTranslationDocument(
@@ -372,6 +382,9 @@ export class RecipesService {
         );
       }
     }
+    if (householdId !== undefined && summary.texts > 0) {
+      this.changes.publish({ type: 'recipes.changed', householdId });
+    }
     return summary;
   }
 
@@ -381,8 +394,9 @@ export class RecipesService {
     texts: ReturnType<typeof parseAdminRecipe>,
   ): Promise<ReturnType<typeof parseAdminRecipe>> {
     const [original, ...translations] = await Promise.all([
-      this.linker.link(texts.original, locale),
-      ...texts.translations.map((entry) => this.linker.link(entry.document, entry.locale)),
+      // Recommendations: the taxonomy's ingredients only, which every household sees.
+      this.linker.link(texts.original, locale, null),
+      ...texts.translations.map((entry) => this.linker.link(entry.document, entry.locale, null)),
     ]);
     return {
       original: original ?? texts.original,

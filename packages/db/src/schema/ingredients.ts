@@ -1,38 +1,65 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  index,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { categories } from './categories';
+import { households } from './households';
 
 /**
  * What an item is, independent of its name, brand or language: `en:whole-milk`.
  * Recipes will name the same rows, so an item tagged with one can be matched
  * against them whatever the household called it.
  *
- * Global reference data, imported from the Open Food Facts ingredients taxonomy
- * (`pnpm db:ingredients`, ODbL): never written through the API, and never
- * deleted by a re-import, since `items.ingredient_id` may name any row.
+ * Mostly global reference data, imported from the Open Food Facts ingredients
+ * taxonomy (`pnpm db:ingredients`, ODbL), and never deleted by a re-import,
+ * since `items.ingredient_id` may name any row. A household may add its own,
+ * for what the taxonomy lacks (pelmeni): those rows carry its `household_id`,
+ * only it sees them, the importer leaves them and their names alone, and they
+ * go with the household.
  */
-export const ingredients = pgTable('ingredients', {
-  /**
-   * The taxonomy's own id: its canonical language and name, `en:whole-milk`.
-   * Immutable — items reference it — and stable across imports.
-   */
-  id: text('id').primaryKey(),
-  /** English, the name wherever the reader's language has none. */
-  name: text('name').notNull(),
-  /**
-   * The category an item tagged with it most likely belongs in, a
-   * `categories.code`: worked out by the importer from the taxonomy's branches
-   * (cheese is `dairy`). `null` where no branch says, which leaves an item's
-   * category as it is. SET NULL, so a category stays deletable.
-   */
-  category: text('category').references(() => categories.code, { onDelete: 'set null' }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-});
+export const ingredients = pgTable(
+  'ingredients',
+  {
+    /**
+     * The taxonomy's own id: its canonical language and name, `en:whole-milk`.
+     * A household's own is `own-<6 hex>:<slug>`, which no taxonomy id can be,
+     * since those start with a language code. Immutable — items reference it —
+     * and stable across imports.
+     */
+    id: text('id').primaryKey(),
+    /** The household that added it; `null` for the taxonomy's. */
+    householdId: uuid('household_id').references(() => households.id, { onDelete: 'cascade' }),
+    /** English, the name wherever the reader's language has none. */
+    name: text('name').notNull(),
+    /**
+     * The category an item tagged with it most likely belongs in, a
+     * `categories.code`: worked out by the importer from the taxonomy's branches
+     * (cheese is `dairy`), or given by the household for its own. `null` where
+     * nothing says, which leaves an item's category as it is. SET NULL, so a
+     * category stays deletable.
+     */
+    category: text('category').references(() => categories.code, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    /** A household's own, for every read that adds them to the taxonomy's. Partial: those are few. */
+    index('ingredients_household_idx')
+      .on(t.householdId)
+      .where(sql`household_id is not null`),
+  ],
+);
 
 /**
  * Every name an ingredient goes by, in each language the app speaks: one primary

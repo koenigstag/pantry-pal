@@ -11,6 +11,8 @@ const MIN_SUB_PHRASE_WORD_LENGTH = 4;
 
 interface Entry {
   readonly id: string;
+  /** The household whose own ingredient it names; `null` for the taxonomy's, which every household sees. */
+  readonly householdId: string | null;
   readonly locale: string;
   readonly primary: boolean;
   readonly words: readonly string[];
@@ -46,10 +48,11 @@ const stemKey = (wordCount: number, word: string): string => `${wordCount}:${wor
  * Простоквашино` finds `молоко`, `Vanilla ice cream` finds `ice cream` before
  * `vanilla`.
  *
- * Held in memory — every stored name, about 25,000 — so that an import or a
+ * Held in memory — every stored name, about 30,000 — so that an import or a
  * household's backlog of items matches in milliseconds rather than a query per
- * phrase. Read again every ten minutes, since ingredients are imported from a
- * shell, never through the API.
+ * phrase. Read again every ten minutes, since the taxonomy is imported from a
+ * shell, and at once after a household adds an ingredient of its own
+ * (`invalidate`). A household's own names match only for that household.
  */
 @Injectable()
 export class IngredientNameIndex {
@@ -59,19 +62,32 @@ export class IngredientNameIndex {
 
   constructor(private readonly ingredients: IngredientsRepository) {}
 
-  /** The ingredient an item's name says it is, or `null` where nothing matches well enough. */
-  async matchItemName(name: string): Promise<string | null> {
+  /**
+   * The ingredient an item's name says it is, among the taxonomy's and the
+   * household's own, or `null` where nothing matches well enough.
+   */
+  async matchItemName(name: string, householdId: string): Promise<string | null> {
     const index = await this.index();
-    return matchName(index, name);
+    return matchName(index, name, householdId);
   }
 
   /**
    * The ingredient a run of a recipe's words names whole or by stems, in
    * `language`: the recipe linker's fast path, before it asks the database for
-   * names merely alike.
+   * names merely alike. A household's own recipe may name its own ingredients
+   * too; a recommendation (`householdId` null) only the taxonomy's.
    */
-  async matchRecipeWords(words: readonly string[], language: string): Promise<string | null> {
-    return matchWords(await this.index(), words, language);
+  async matchRecipeWords(
+    words: readonly string[],
+    language: string,
+    householdId: string | null,
+  ): Promise<string | null> {
+    return matchWords(await this.index(), words, language, false, householdId);
+  }
+
+  /** Reads the names again on the next match: a household has just added an ingredient. */
+  invalidate(): void {
+    this.loadedAt = 0;
   }
 
   /**
@@ -129,6 +145,7 @@ export function buildIndex(
     const words = row.searchName.split(' ').filter((word) => word !== '');
     const entry: Entry = {
       id: row.ingredientId,
+      householdId: row.householdId,
       locale: row.locale,
       primary: row.isPrimary,
       words,
@@ -159,7 +176,11 @@ function phrases(words: readonly string[]): string[][] {
   return out;
 }
 
-export function matchName(index: Index, name: string): string | null {
+export function matchName(
+  index: Index,
+  name: string,
+  householdId: string | null = null,
+): string | null {
   const language = guessNameLanguage(name);
   const words = nameWords(name);
 
@@ -170,7 +191,7 @@ export function matchName(index: Index, name: string): string | null {
     // A short word inside a longer name (`с`, `de`, `oil`) counts only as a whole
     // stored name: its stem alone would start too many.
     const wholeOnly = !whole && single !== null && single.length < MIN_SUB_PHRASE_WORD_LENGTH;
-    const id = matchWords(index, phrase, language, wholeOnly);
+    const id = matchWords(index, phrase, language, wholeOnly, householdId);
     if (id !== null) return id;
   }
   return null;
@@ -180,22 +201,26 @@ export function matchName(index: Index, name: string): string | null {
  * The ingredient one run of words names: a stored name equal to it, else one
  * of as many words each starting with one of its stems. Ties go to names in
  * `language`, then English, then the more general entry, then a primary name.
+ * Among the taxonomy's names and `householdId`'s own.
  */
 export function matchWords(
   index: Index,
   words: readonly string[],
   language: string,
   wholeOnly = false,
+  householdId: string | null = null,
 ): string | null {
   const query = queryOfWords(words, language);
   if (query.folded === '') return null;
-  const candidates: Array<{ entry: Entry; how: How }> = (index.byName.get(query.folded) ?? []).map(
-    (entry) => ({ entry, how: HOW.Whole }),
-  );
+  const visible = (entry: Entry): boolean =>
+    entry.householdId === null || entry.householdId === householdId;
+  const candidates: Array<{ entry: Entry; how: How }> = (index.byName.get(query.folded) ?? [])
+    .filter(visible)
+    .map((entry) => ({ entry, how: HOW.Whole }));
   const [firstStem] = query.stems;
   if (!wholeOnly && firstStem !== undefined) {
     for (const entry of index.byStemKey.get(stemKey(query.stems.length, firstStem)) ?? []) {
-      if (entry.words.join(' ') === query.folded) continue;
+      if (!visible(entry) || entry.words.join(' ') === query.folded) continue;
       if (query.stems.every((stem) => entry.words.some((word) => word.startsWith(stem)))) {
         candidates.push({ entry, how: HOW.Stems });
       }

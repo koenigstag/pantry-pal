@@ -56,11 +56,13 @@ export const items = pgTable(
     isEdible: boolean('is_edible').notNull(),
     /**
      * What the item is, whatever it is called: an `ingredients.id` such as
-     * `en:whole-milk`, which recipes name too. Optional, and set by the user;
-     * RESTRICT, because a re-import never deletes ingredients anyway.
+     * `en:whole-milk`, which recipes name too. Optional, and set by the user.
+     * NO ACTION rather than RESTRICT: nothing deletes a taxonomy ingredient,
+     * and a household's own go with the household in the same statement as
+     * its items, which NO ACTION checks only at the statement's end.
      */
     ingredientId: text('ingredient_id').references(() => ingredients.id, {
-      onDelete: 'restrict',
+      onDelete: 'no action',
     }),
 
     /**

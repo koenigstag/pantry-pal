@@ -131,10 +131,10 @@ export const householdStaples = pgTable(
     householdId: uuid('household_id')
       .notNull()
       .references(() => households.id, { onDelete: 'cascade' }),
-    /** RESTRICT, as for items: ingredients are never deleted. */
+    /** NO ACTION, as for items: a household's own ingredients go with it, staples too. */
     ingredientId: text('ingredient_id')
       .notNull()
-      .references(() => ingredients.id, { onDelete: 'restrict' }),
+      .references(() => ingredients.id, { onDelete: 'no action' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.householdId, t.ingredientId] })],

@@ -104,13 +104,15 @@ export class CookingService {
   async listStaples(membership: Membership, locale: string): Promise<Ingredient[]> {
     const ids = await this.recipesRepository.listStaples(membership.householdId);
     const found = new Map(
-      (await this.ingredients.findByIds(ids, languageOf(locale))).map((row) => [row.id, row]),
+      (await this.ingredients.findByIds(ids, languageOf(locale), [membership.householdId])).map(
+        (row) => [row.id, row],
+      ),
     );
     return ids.flatMap((id) => found.get(id) ?? []);
   }
 
   async setStaple(membership: Membership, ingredientId: string, staple: boolean): Promise<void> {
-    if (staple && !(await this.ingredients.exists(ingredientId))) {
+    if (staple && !(await this.ingredients.exists(ingredientId, [membership.householdId]))) {
       throw new NotFoundException('Ingredient not found');
     }
     const changed = staple
@@ -133,7 +135,9 @@ export class CookingService {
     membership: Membership,
     ingredientId: string,
   ): Promise<IngredientItemSuggestion[]> {
-    const under = (await this.ingredients.descendantsOf([ingredientId])).get(ingredientId);
+    const under = (
+      await this.ingredients.descendantsOf([ingredientId], [membership.householdId])
+    ).get(ingredientId);
     if (under === undefined) throw new NotFoundException('Ingredient not found');
 
     const untagged = (await this.items.listActive(membership.householdId)).filter(
@@ -141,7 +145,7 @@ export class CookingService {
     );
     const ranked = await Promise.all(
       untagged.map(async (row) => {
-        const own = await this.names.matchItemName(row.name);
+        const own = await this.names.matchItemName(row.name, membership.householdId);
         if (own !== null && under.has(own)) {
           return { rank: 0, suggestion: { itemId: row.id, name: row.name, ingredientId: own } };
         }
@@ -186,9 +190,9 @@ export class CookingService {
     const wanted = [...new Map(dto.items.map((item) => [item.ingredientId, item])).values()];
     const ids = wanted.map((item) => item.ingredientId);
     const [under, above, info, ownNames, rows, locations, entries] = await Promise.all([
-      this.ingredients.descendantsOf(ids),
+      this.ingredients.descendantsOf(ids, [householdId]),
       this.ingredients.ancestorsOf(ids),
-      this.ingredients.findByIds(ids, 'en'),
+      this.ingredients.findByIds(ids, 'en', [householdId]),
       this.ingredients.primaryNames(ids, languageOf(user.locale)),
       this.items.list(householdId),
       this.locations.list(householdId),
@@ -275,7 +279,7 @@ export class CookingService {
       .filter(({ ingredient }) => ingredient.listed);
     const ids = [...new Set(listed.flatMap(({ ingredient }) => ingredient.ingredientId ?? []))];
     const [under, above, onShelves, units] = await Promise.all([
-      this.ingredients.descendantsOf(ids),
+      this.ingredients.descendantsOf(ids, [membership.householdId]),
       this.ingredients.ancestorsOf(ids),
       this.itemsService.list(membership, {}),
       this.unitTable(),
