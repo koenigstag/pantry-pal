@@ -97,6 +97,19 @@ export function actionLine(action: AssistantAction, pantry: PantryStore): Action
         details: [],
       };
 
+    // Only assistants connected over MCP send it, but the line is ready should
+    // the built-in one ever propose it.
+    case ASSISTANT_ACTION.UpdateItem:
+      return {
+        title: t.actions.updateItem(itemName(action.itemId)),
+        details: [
+          ...(action.ingredientId === null ? [] : [t.details.ingredient]),
+          ...(action.isEdible === null
+            ? []
+            : [action.isEdible ? t.details.edible : t.details.notEdible]),
+        ],
+      };
+
     case ASSISTANT_ACTION.AddToList: {
       const name = action.newItem?.name ?? itemName(action.itemId ?? '');
       const unit = action.newItem?.unit ?? item(action.itemId ?? '')?.unit ?? 'pcs';

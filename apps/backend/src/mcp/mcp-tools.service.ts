@@ -7,8 +7,18 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import { HttpException, Injectable, UnauthorizedException } from '@nestjs/common';
-import { CategoriesRepository, UnitsRepository, UsersRepository } from '@pantry-pal/db';
-import { ITEM_STATUS, type PantryItem } from '@pantry-pal/shared';
+import {
+  CategoriesRepository,
+  IngredientsRepository,
+  UnitsRepository,
+  UsersRepository,
+} from '@pantry-pal/db';
+import {
+  INGREDIENT_SEARCH_LIMIT,
+  ITEM_STATUS,
+  MAX_INGREDIENT_QUERY_LENGTH,
+  type PantryItem,
+} from '@pantry-pal/shared';
 import { ApplyAssistantActionsDto, validateDto } from '@pantry-pal/shared/dto';
 
 import { toAuthenticatedUser } from '../auth/identity.service';
@@ -39,7 +49,7 @@ const TOOLS: Tool[] = [
     name: 'get_pantry',
     title: 'Read a household',
     description:
-      "Everything in one household as it is now: storage spaces; active items with each unit's dates and how much is left; shopping lists in use with their entries; and items off the shelf that an entry names. Also today's date where the user is. Read it before apply_changes: every id comes from here.",
+      "Everything in one household as it is now: storage spaces; active items with each unit's dates and how much is left, whether each is food or drink and the ingredient it is; shopping lists in use with their entries; and items off the shelf that an entry names. Also today's date where the user is. Read it before apply_changes: every id comes from here.",
     inputSchema: {
       type: 'object',
       properties: { householdId },
@@ -57,10 +67,30 @@ const TOOLS: Tool[] = [
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
+    name: 'find_ingredients',
+    title: 'Find ingredients',
+    description:
+      "Searches the ingredients items can name — what a thing is, whatever it is called, so recipes can count it — by any name in any language, best first. Answers in the user's language. Use an id from here in an update-item change.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          minLength: 1,
+          maxLength: MAX_INGREDIENT_QUERY_LENGTH,
+          description: 'A name: "лапша", "mixed vegetables".',
+        },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
     name: 'apply_changes',
     title: 'Change the pantry',
     description:
-      'Applies changes to one household — items added, used up, thrown out, opened, moved; shopping list entries added, ticked, bought, removed — all or nothing. If any change is refused, none is applied and the answer says why. Nothing is ever deleted.',
+      'Applies changes to one household — items added, used up, thrown out, opened, moved, or given their ingredient; shopping list entries added, ticked, bought, removed — all or nothing. If any change is refused, none is applied and the answer says why. Nothing is ever deleted.',
     inputSchema: {
       type: 'object',
       properties: { householdId, actions: ACTIONS_SCHEMA },
@@ -102,6 +132,7 @@ export class McpToolsService {
     private readonly users: UsersRepository,
     private readonly units: UnitsRepository,
     private readonly categories: CategoriesRepository,
+    private readonly ingredients: IngredientsRepository,
   ) {}
 
   createServer(): Server {
@@ -140,10 +171,38 @@ export class McpToolsService {
       case 'get_pantry': {
         const membership = await this.membership.resolve(stringArg(args, 'householdId'), userId);
         const user = await this.user(userId);
-        return json({
-          today: todayIn(user.timezone),
-          ...compact(await this.changes.snapshot(membership)),
-        });
+        const snapshot = await this.changes.snapshot(membership);
+        const ids = [
+          ...new Set(
+            [...snapshot.items, ...snapshot.listedItems].flatMap((item) => item.ingredientId ?? []),
+          ),
+        ];
+        const ingredients = new Map(
+          (await this.ingredients.findByIds(ids, languageOf(user.locale))).map((row) => [
+            row.id,
+            row.name,
+          ]),
+        );
+        return json({ today: todayIn(user.timezone), ...compact(snapshot, ingredients) });
+      }
+
+      case 'find_ingredients': {
+        const query = stringArg(args, 'query').trim();
+        if (query.length > MAX_INGREDIENT_QUERY_LENGTH) {
+          throw new HttpException(`query is longer than ${MAX_INGREDIENT_QUERY_LENGTH}`, 400);
+        }
+        const user = await this.user(userId);
+        const matches = await this.ingredients.search(
+          query,
+          languageOf(user.locale),
+          INGREDIENT_SEARCH_LIMIT,
+        );
+        return json(
+          // The name it was found by, only when that is not the one shown.
+          matches.map(({ id, name, matchedName }) =>
+            matchedName === null ? { id, name } : { id, name, matchedName },
+          ),
+        );
       }
 
       case 'get_reference': {
@@ -206,13 +265,28 @@ function messageOf(error: HttpException): string {
   return typeof message === 'string' ? message : error.message;
 }
 
-/** An item as `get_pantry` lists it, with its units while it is on the shelf. */
-function listedItem(row: PantryItem) {
+/** The language of a BCP 47 tag, as ingredient names are stored: `uk-UA` is `uk`. */
+const languageOf = (locale: string): string => (locale.split('-')[0] ?? locale).toLowerCase();
+
+/** Ingredient names by id, in the user's language. */
+type IngredientNames = ReadonlyMap<string, string>;
+
+/**
+ * An item as `get_pantry` lists it, with its units while it is on the shelf,
+ * and its ingredient named in the user's language (by its id, should the name
+ * be missing).
+ */
+function listedItem(row: PantryItem, ingredients: IngredientNames) {
   return {
     id: row.id,
     name: row.name,
     locationId: row.locationId,
     category: row.category,
+    edible: row.isEdible,
+    ingredient:
+      row.ingredientId === null
+        ? null
+        : { id: row.ingredientId, name: ingredients.get(row.ingredientId) ?? row.ingredientId },
     status: row.status,
     quantity: row.quantity,
     unit: row.unit,
@@ -238,14 +312,15 @@ function listedItem(row: PantryItem) {
  * household ids, units under their item, entries under their list, sizes as one
  * phrase. Items off the shelf appear only when an entry names them.
  */
-function compact(snapshot: HouseholdSnapshot) {
+function compact(snapshot: HouseholdSnapshot, ingredients: IngredientNames) {
   const onShelf = new Set(snapshot.items.map((item) => item.id));
+  const listed = (row: PantryItem) => listedItem(row, ingredients);
 
   return {
     storageSpaces: snapshot.locations.map(({ id, name, isFallback }) => ({ id, name, isFallback })),
     items: [
-      ...snapshot.items.map(listedItem),
-      ...snapshot.listedItems.filter((row) => !onShelf.has(row.id)).map(listedItem),
+      ...snapshot.items.map(listed),
+      ...snapshot.listedItems.filter((row) => !onShelf.has(row.id)).map(listed),
     ],
     shoppingLists: snapshot.lists.map((list) => ({
       id: list.id,

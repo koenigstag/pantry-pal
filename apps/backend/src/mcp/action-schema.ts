@@ -1,5 +1,6 @@
 import {
   ASSISTANT_ACTION,
+  DEFAULT_CATEGORY,
   MAX_ASSISTANT_ACTIONS,
   type AssistantActionType,
 } from '@pantry-pal/shared';
@@ -134,6 +135,21 @@ export const ACTIONS_SCHEMA: JsonSchema = {
         itemId,
         locationId: described(uuid, 'A storage space id from get_pantry.'),
       }),
+      action(
+        ASSISTANT_ACTION.UpdateItem,
+        'What an item is: the ingredient it is, so recipes count it, and whether it is food or drink. A null field stays as it is.',
+        {
+          itemId,
+          ingredientId: described(
+            nullable(string),
+            'An ingredient id from find_ingredients (en:noodle), or null to leave it.',
+          ),
+          isEdible: described(
+            nullable(boolean),
+            `Whether it is food or drink: false for a napkin or soap. Only an item in the category ${DEFAULT_CATEGORY} sets its own; elsewhere it follows the category. null to leave it.`,
+          ),
+        },
+      ),
       action(
         ASSISTANT_ACTION.AddToList,
         'Something to buy, on a shopping list. Exactly one of itemId (an item the household has, any status) and newItem (something it has never had).',

@@ -588,6 +588,19 @@ export interface AssistantMoveItemAction extends AssistantActionBase {
   locationId: string;
 }
 
+/**
+ * What an item is, as the item form sets it. A `null` field is left as it is,
+ * so an ingredient can be set here but not cleared.
+ */
+export interface AssistantUpdateItemAction extends AssistantActionBase {
+  type: typeof ASSISTANT_ACTION.UpdateItem;
+  itemId: string;
+  /** An `Ingredient.id`: `en:noodle`. */
+  ingredientId: string | null;
+  /** Food or drink; an item takes its own only in the default category. */
+  isEdible: boolean | null;
+}
+
 /** A thing to buy that the household has never had: made as an item that ran out. */
 export interface AssistantNewListItem {
   name: string;
@@ -633,6 +646,7 @@ export type AssistantAction =
   | AssistantDiscardAction
   | AssistantUpdateUnitAction
   | AssistantMoveItemAction
+  | AssistantUpdateItemAction
   | AssistantAddToListAction
   | AssistantCheckEntryAction
   | AssistantBuyEntryAction

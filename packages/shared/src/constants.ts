@@ -427,6 +427,11 @@ export const ASSISTANT_ACTION = {
   UpdateUnit: 'update-unit',
   /** An item to another storage space. */
   MoveItem: 'move-item',
+  /**
+   * What an item is: its ingredient, and whether it is food or drink. Only
+   * assistants connected over MCP send it; the built-in one never proposes it.
+   */
+  UpdateItem: 'update-item',
   /** An item on a shopping list: one the household has, or a new one. */
   AddToList: 'add-to-list',
   /** An entry ticked off, or back to still to buy. */

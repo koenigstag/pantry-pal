@@ -25,6 +25,7 @@ import {
 import type {
   ApplyAssistantActionsDto,
   NewSubItemDto,
+  UpdatePantryItemDto,
   UpdateSubItemDto,
 } from '@pantry-pal/shared/dto';
 
@@ -228,6 +229,21 @@ export class ChangesService {
             locationId: action.locationId,
           });
           break;
+
+        case ASSISTANT_ACTION.UpdateItem: {
+          // As the item form patches it: the service checks that the ingredient
+          // exists and that the item's category lets it say whether it is food.
+          const patch: UpdatePantryItemDto = {};
+          if (action.ingredientId !== null) patch.ingredientId = action.ingredientId;
+          if (action.isEdible !== null) patch.isEdible = action.isEdible;
+          if (Object.keys(patch).length === 0) {
+            throw new BadRequestException(
+              'update-item changes nothing: give ingredientId or isEdible',
+            );
+          }
+          await this.itemsService.update(membership, action.itemId, patch);
+          break;
+        }
 
         case ASSISTANT_ACTION.AddToList: {
           const itemId = action.itemId ?? landed.get(index);

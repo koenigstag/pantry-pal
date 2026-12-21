@@ -690,6 +690,7 @@ export const uk = {
       discard: (name: string) => `Викинуто: «${name}»`,
       updateUnit: (name: string) => `«${name}», одна штука`,
       moveItem: (name: string, space: string) => `Перекласти «${name}» → ${space}`,
+      updateItem: (name: string) => `«${name}»: що це`,
       addToList: (name: string, list: string) => `Додати «${name}» до списку «${list}»`,
       checkEntry: (name: string) => `У кошику: «${name}»`,
       uncheckEntry: (name: string) => `Знову купити: «${name}»`,
@@ -705,6 +706,9 @@ export const uk = {
       newItem: 'новий',
       toBuy: (amount: string) => `купити ${amount}`,
       restocked: (amount: string) => `${amount} повернеться на полицю`,
+      ingredient: 'вказано інгредієнт',
+      edible: 'їжа або напій',
+      notEdible: 'не їжа',
     },
     errors: {
       unavailable: 'На цьому сервері помічник недоступний.',

@@ -663,6 +663,7 @@ export const es = {
       discard: (name: string) => `Tirado: «${name}»`,
       updateUnit: (name: string) => `«${name}», uno de ellos`,
       moveItem: (name: string, space: string) => `Mover «${name}» → ${space}`,
+      updateItem: (name: string) => `«${name}»: qué es`,
       addToList: (name: string, list: string) => `Poner «${name}» en «${list}»`,
       checkEntry: (name: string) => `En el carrito: «${name}»`,
       uncheckEntry: (name: string) => `Otra vez por comprar: «${name}»`,
@@ -678,6 +679,9 @@ export const es = {
       newItem: 'nuevo',
       toBuy: (amount: string) => `comprar ${amount}`,
       restocked: (amount: string) => `${amount} de vuelta a la despensa`,
+      ingredient: 'ingrediente indicado',
+      edible: 'comida o bebida',
+      notEdible: 'no es comida',
     },
     errors: {
       unavailable: 'El asistente no está disponible en este servidor.',
