@@ -76,7 +76,6 @@ const en = {
     storage: 'Storage',
     shopping: 'Shopping',
     recipes: 'Recipes',
-    planner: 'Planner',
     profile: 'Profile',
   },
 
@@ -137,9 +136,11 @@ const en = {
     itemCount: (count: number) => plural(count, { one: '# item', other: '# items' }),
     matchCount: (count: number) => plural(count, { one: '# match', other: '# matches' }),
     noMatches: (query: string, location: string) => `Nothing in ${location} matches “${query}”.`,
+    noMatchesAnywhere: (query: string) => `Nothing in any storage space matches “${query}”.`,
     noLocations: 'This household has no storage spaces yet.',
     /** A toggle: shows only the items no ingredient has been chosen for. */
     withoutIngredient: 'No ingredient',
+    allHaveIngredientsAnywhere: 'Every item says what it is.',
     allHaveIngredients: (location: string) => `Everything in ${location} has an ingredient.`,
     /** The fallback storage space: nobody can rename it, so its name is translated. */
     fallbackLocation: 'Other',
@@ -971,11 +972,6 @@ const en = {
         tooMany: (max: number) => `A household keeps up to ${formatNumber(max)} recipes.`,
       },
     },
-  },
-
-  planner: {
-    title: 'Planner',
-    description: 'Meal planning is coming soon.',
   },
 };
 

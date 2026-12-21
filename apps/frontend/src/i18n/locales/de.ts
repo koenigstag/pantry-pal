@@ -56,7 +56,6 @@ export const de = {
     storage: 'Vorrat',
     shopping: 'Einkauf',
     recipes: 'Rezepte',
-    planner: 'Planer',
     profile: 'Profil',
   },
 
@@ -118,8 +117,10 @@ export const de = {
     itemCount: (count: number) => plural(count, { other: '# Artikel' }),
     matchCount: (count: number) => plural(count, { other: '# Treffer' }),
     noMatches: (query: string, location: string) => `In „${location}“ passt nichts zu „${query}“.`,
+    noMatchesAnywhere: (query: string) => `In keinem Lagerort passt etwas zu „${query}“.`,
     noLocations: 'Dieser Haushalt hat noch keine Lagerorte.',
     withoutIngredient: 'Ohne Zutat',
+    allHaveIngredientsAnywhere: 'Alle Artikel haben eine Zutat.',
     allHaveIngredients: (location: string) => `Alles in „${location}“ hat eine Zutat.`,
     fallbackLocation: 'Sonstiges',
   },
@@ -872,10 +873,5 @@ export const de = {
           `Ein Haushalt kann bis zu ${formatNumber(max)} Rezepte speichern.`,
       },
     },
-  },
-
-  planner: {
-    title: 'Planer',
-    description: 'Die Essensplanung kommt bald.',
   },
 } satisfies Messages;

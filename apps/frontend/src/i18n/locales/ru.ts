@@ -83,7 +83,6 @@ export const ru = {
     storage: 'Хранение',
     shopping: 'Покупки',
     recipes: 'Рецепты',
-    planner: 'Планировщик',
     profile: 'Профиль',
   },
 
@@ -143,8 +142,10 @@ export const ru = {
       }),
     noMatches: (query: string, location: string) =>
       `В месте хранения «${location}» нет совпадений с «${query}».`,
+    noMatchesAnywhere: (query: string) => `Ни в одном месте хранения нет совпадений с «${query}».`,
     noLocations: 'В этом домохозяйстве ещё нет мест хранения.',
     withoutIngredient: 'Без ингредиента',
+    allHaveIngredientsAnywhere: 'У всех продуктов указан ингредиент.',
     allHaveIngredients: (location: string) =>
       `У всего в месте хранения «${location}» есть ингредиент.`,
     fallbackLocation: 'Другое',
@@ -930,10 +931,5 @@ export const ru = {
         tooMany: (max: number) => `В одном доме можно хранить до ${formatNumber(max)} рецептов.`,
       },
     },
-  },
-
-  planner: {
-    title: 'Планировщик',
-    description: 'Планирование меню скоро появится.',
   },
 } satisfies Messages;

@@ -61,7 +61,6 @@ export const es = {
     storage: 'Despensa',
     shopping: 'Compras',
     recipes: 'Recetas',
-    planner: 'Planificador',
     profile: 'Perfil',
   },
 
@@ -126,8 +125,11 @@ export const es = {
       plural(count, { one: '# coincidencia', other: '# coincidencias' }),
     noMatches: (query: string, location: string) =>
       `Nada en «${location}» coincide con «${query}».`,
+    noMatchesAnywhere: (query: string) =>
+      `Nada en ningún lugar de almacenamiento coincide con «${query}».`,
     noLocations: 'Este hogar todavía no tiene lugares de almacenamiento.',
     withoutIngredient: 'Sin ingrediente',
+    allHaveIngredientsAnywhere: 'Todos los productos tienen ingrediente.',
     allHaveIngredients: (location: string) => `Todo en «${location}» tiene ingrediente.`,
     fallbackLocation: 'Otros',
   },
@@ -893,10 +895,5 @@ export const es = {
         tooMany: (max: number) => `Un hogar guarda hasta ${formatNumber(max)} recetas.`,
       },
     },
-  },
-
-  planner: {
-    title: 'Planificador',
-    description: 'La planificación de comidas llegará pronto.',
   },
 } satisfies Messages;

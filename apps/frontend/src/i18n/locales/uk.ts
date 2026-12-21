@@ -83,7 +83,6 @@ export const uk = {
     storage: 'Зберігання',
     shopping: 'Покупки',
     recipes: 'Рецепти',
-    planner: 'Планувальник',
     profile: 'Профіль',
   },
 
@@ -138,8 +137,10 @@ export const uk = {
       plural(count, { one: '# збіг', few: '# збіги', many: '# збігів', other: '# збігу' }),
     noMatches: (query: string, location: string) =>
       `У місці зберігання «${location}» немає збігів із «${query}».`,
+    noMatchesAnywhere: (query: string) => `У жодному місці зберігання немає збігів із «${query}».`,
     noLocations: 'У цьому домогосподарстві ще немає місць зберігання.',
     withoutIngredient: 'Без інгредієнта',
+    allHaveIngredientsAnywhere: 'У всіх продуктів вказано інгредієнт.',
     allHaveIngredients: (location: string) =>
       `Усе в місці зберігання «${location}» має інгредієнт.`,
     fallbackLocation: 'Інше',
@@ -918,10 +919,5 @@ export const uk = {
         tooMany: (max: number) => `В одному домі можна зберігати до ${formatNumber(max)} рецептів.`,
       },
     },
-  },
-
-  planner: {
-    title: 'Планувальник',
-    description: 'Планування меню з’явиться незабаром.',
   },
 } satisfies Messages;

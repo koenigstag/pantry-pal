@@ -62,7 +62,6 @@ export const fr = {
     storage: 'Réserves',
     shopping: 'Courses',
     recipes: 'Recettes',
-    planner: 'Planning',
     profile: 'Profil',
   },
 
@@ -117,8 +116,10 @@ export const fr = {
     matchCount: (count: number) => plural(count, { one: '# résultat', other: '# résultats' }),
     noMatches: (query: string, location: string) =>
       `Rien dans ${q(location)} ne correspond à ${q(query)}.`,
+    noMatchesAnywhere: (query: string) => `Rien ne correspond à ${q(query)} dans vos emplacements.`,
     noLocations: 'Ce foyer n’a pas encore d’emplacement.',
     withoutIngredient: 'Sans ingrédient',
+    allHaveIngredientsAnywhere: 'Tous les articles ont un ingrédient.',
     allHaveIngredients: (location: string) => `Tout dans ${q(location)} a un ingrédient.`,
     fallbackLocation: 'Autre',
   },
@@ -889,10 +890,5 @@ export const fr = {
         tooMany: (max: number) => `Un foyer peut garder jusqu’à ${formatNumber(max)} recettes.`,
       },
     },
-  },
-
-  planner: {
-    title: 'Planning',
-    description: 'La planification des repas arrive bientôt.',
   },
 } satisfies Messages;
