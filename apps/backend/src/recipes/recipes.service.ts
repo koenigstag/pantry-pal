@@ -29,7 +29,7 @@ import {
   type RecipeRelinkSummary,
   type RecipeSummary,
 } from '@pantry-pal/shared';
-import type { AdminRecipeDto, ImportRecipeDto } from '@pantry-pal/shared/dto';
+import type { AdminRecipeDto, CreateOwnRecipeDto, ImportRecipeDto } from '@pantry-pal/shared/dto';
 
 import type { Membership } from '../common/request-context';
 import { ChangeFeed } from '../realtime/change-feed';
@@ -166,6 +166,47 @@ export class RecipesService {
       return this.get(membership, winner.id, locale);
     }
 
+    this.changes.publish({ type: 'recipes.changed', householdId: membership.householdId });
+    return this.get(membership, created.id, locale);
+  }
+
+  /**
+   * Keeps a recipe written as Cooklang text — by an assistant over MCP — as the
+   * household's own: parsed, its ingredients matched in `dto.language` against
+   * the taxonomy's and the household's own, and announced. A text without a
+   * `title` is a 400.
+   */
+  async createOwn(
+    membership: Membership,
+    userId: string,
+    locale: string,
+    dto: CreateOwnRecipeDto,
+  ): Promise<Recipe> {
+    if (
+      (await this.recipes.countForHousehold(membership.householdId)) >= MAX_RECIPES_PER_HOUSEHOLD
+    ) {
+      throw new ConflictException(`A household keeps at most ${MAX_RECIPES_PER_HOUSEHOLD} recipes`);
+    }
+
+    let parsed: RecipeDocument;
+    try {
+      parsed = parseCooklang(dto.source);
+    } catch (error) {
+      if (error instanceof CooklangTitleMissingError) throw new BadRequestException(error.message);
+      throw error;
+    }
+    const document = await this.linker.link(parsed, dto.language, membership.householdId);
+
+    const created = await this.recipes.create({
+      householdId: membership.householdId,
+      locale: dto.language,
+      title: document.title.slice(0, MAX_RECIPE_TITLE_LENGTH),
+      source: dto.source,
+      document,
+      sourceUrl: null,
+      imageUrl: null,
+      createdBy: userId,
+    });
     this.changes.publish({ type: 'recipes.changed', householdId: membership.householdId });
     return this.get(membership, created.id, locale);
   }
